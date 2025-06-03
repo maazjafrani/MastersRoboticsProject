@@ -1,1 +1,0 @@
-/usr/bin/c++     CMakeFiles/example-9_dynamic_dofs.dir/examples/9_dynamic_dofs.cpp.o  -o /home/maazjafrani/practice_folder/3.assignment3test-ws/devel/lib/trajectory_ros_interface/example-9_dynamic_dofs  -Wl,-rpath,/home/maazjafrani/practice_folder/3.assignment3test-ws/devel/lib /home/maazjafrani/practice_folder/3.assignment3test-ws/devel/lib/libruckig.so 
