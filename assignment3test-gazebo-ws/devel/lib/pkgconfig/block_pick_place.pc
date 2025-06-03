@@ -1,8 +1,0 @@
-prefix=/home/maazjafrani/practice_folder/2.assignment3test-ws/devel
-
-Name: block_pick_place
-Description: Description of block_pick_place
-Version: 0.0.0
-Cflags: 
-Libs: -L${prefix}/lib 
-Requires: 
