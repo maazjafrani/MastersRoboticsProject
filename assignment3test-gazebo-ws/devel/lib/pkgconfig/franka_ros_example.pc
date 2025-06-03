@@ -1,0 +1,8 @@
+prefix=/home/maazjafrani/practice_folder/2.assignment3test-ws/devel
+
+Name: franka_ros_example
+Description: Description of franka_ros_example
+Version: 0.0.0
+Cflags: -I/home/maazjafrani/practice_folder/2.assignment3test-ws/devel/include
+Libs: -L${prefix}/lib 
+Requires: franka_core_msgs tf trajectory_ros_interface

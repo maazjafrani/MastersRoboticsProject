@@ -1,0 +1,28 @@
+{
+  "configurations": [
+    {
+      "browse": {
+        "databaseFilename": "${default}",
+        "limitSymbolsToIncludedHeaders": false
+      },
+      "includePath": [
+        "/home/maazjafrani/practice_folder/2.assignment3test-ws/devel/include/**",
+        "/opt/ros/noetic/include/**",
+        "/home/maazjafrani/practice_folder/2.assignment3test-ws/src/boost_sml/include/**",
+        "/home/maazjafrani/practice_folder/2.assignment3test-ws/src/franka_ros/franka_control/include/**",
+        "/home/maazjafrani/practice_folder/2.assignment3test-ws/src/franka_ros/franka_example_controllers/include/**",
+        "/home/maazjafrani/practice_folder/2.assignment3test-ws/src/franka_ros/franka_gazebo/include/**",
+        "/home/maazjafrani/practice_folder/2.assignment3test-ws/src/franka_ros/franka_gripper/include/**",
+        "/home/maazjafrani/practice_folder/2.assignment3test-ws/src/franka_ros/franka_hw/include/**",
+        "/home/maazjafrani/practice_folder/2.assignment3test-ws/src/franka_ros_interface/trajectory_ros_interface/include/**",
+        "/usr/include/**"
+      ],
+      "name": "ROS",
+      "intelliSenseMode": "gcc-arm64",
+      "compilerPath": "/usr/bin/gcc",
+      "cStandard": "gnu11",
+      "cppStandard": "c++14"
+    }
+  ],
+  "version": 4
+}

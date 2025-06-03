@@ -1,0 +1,1 @@
+/usr/bin/c++     CMakeFiles/example-5_velocity.dir/examples/5_velocity.cpp.o  -o /home/maazjafrani/practice_folder/2.assignment3test-ws/devel/lib/trajectory_ros_interface/example-5_velocity  -Wl,-rpath,/home/maazjafrani/practice_folder/2.assignment3test-ws/devel/lib /home/maazjafrani/practice_folder/2.assignment3test-ws/devel/lib/libruckig.so 

@@ -1,0 +1,8 @@
+prefix=/home/maazjafrani/practice_folder/2.assignment3test-ws/install
+
+Name: trajectory_ros_interface
+Description: Description of trajectory_ros_interface
+Version: 0.0.0
+Cflags: -I${prefix}/include
+Libs: -L${prefix}/lib -ltrajectory_ros_interface
+Requires: roscpp

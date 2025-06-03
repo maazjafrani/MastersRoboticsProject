@@ -1,0 +1,44 @@
+# Ignore ROS build, devel, logs, and install directories
+/assignment3test-gazebo-ws/build/
+/assignment3test-gazebo-ws/devel/
+/assignment3test-gazebo-ws/logs/
+/assignment3test-gazebo-ws/install/
+
+# Ignore ROS-specific generated files
+*.pyc
+*.swp
+*.bak
+*.log
+*.tmp
+
+# Ignore configuration files and caches
+.ccls-cache/
+.cquery_cached_index/
+.idea/
+.vscode/
+*.code-workspace
+.DS_Store
+
+# Ignore hidden folders and backup files
+.swp
+*.swp
+.*~
+*.orig
+*~
+
+# Ignore CMake build files
+CMakeCache.txt
+CMakeFiles/
+cmake_install.cmake
+Makefile
+
+# Ignore any local user configurations
+*.user
+*.launch.user
+
+# Ignore compiled binaries
+*.o
+*.so
+*.a
+*.out
+
