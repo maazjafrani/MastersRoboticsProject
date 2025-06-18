@@ -4,6 +4,7 @@
 #include <franka_ros_example/frankX_move.h>
 #include <franka_ros_example/frankX_gripper.h>
 
+
 geometry_msgs::PoseStamped current_block_pos;
 bool block_detected = false;
 
@@ -15,6 +16,7 @@ void blockCallback(const geometry_msgs::PoseStamped::ConstPtr& msg) {
 int main(int argc, char** argv) {
     ros::init(argc, argv, "pick_place");
     ros::NodeHandle nh;
+
 
     // Service clients for robot and gripper
     ros::ServiceClient move_client = nh.serviceClient<franka_ros_example::frankX_move>("/frankX_service_node/frankX_move");
@@ -30,19 +32,47 @@ int main(int argc, char** argv) {
         ros::spinOnce();
         rate.sleep();
     }
-    ROS_INFO("Block detected at: x=%.3f, y=%.3f, z=%.3f", current_block_pos.pose.position.x, current_block_pos.pose.position.y, current_block_pos.pose.position.z);
+    // Print original camera coordinates
+    ROS_INFO("Original camera frame coordinates:");
+    ROS_INFO("  x: %.3f m", current_block_pos.pose.position.x);
+    ROS_INFO("  y: %.3f m", current_block_pos.pose.position.y); 
+    ROS_INFO("  z: %.3f m", current_block_pos.pose.position.z);
+
 
     franka_ros_example::frankX_move move_srv;
     franka_ros_example::frankX_gripper gripper_srv;
+    /*
+     x-axis 0.050 is value from camera to middle of gripper along x-axis difference
+     and the z-axis 0.065 is from camera to gripper along z-axis difference
+    */
+    double x_axis= 0.050;
+    double z_axis= 0.065;
+
+    //from gripper center to fingers is 10 cm
+    double gripperToFingers = 0.010;
+
+    //The z axis values from gripper center to base 0 is 0.590 m
+    double gripperToBase0= 0.590;
+
 
     // 1. Move above the block
-    move_srv.request.x = current_block_pos.pose.position.x;
+    // move_srv.request.x = (0.307 + (x_axis + current_block_pos.pose.position.x))-0.045;
+    move_srv.request.x = (0.307 + (x_axis + current_block_pos.pose.position.x))-0.055;
     move_srv.request.y = current_block_pos.pose.position.y;
-    move_srv.request.z = 0.2;      // Height above block (adjust after testing on real robot)
+    move_srv.request.z = (gripperToBase0 - (current_block_pos.pose.position.z + z_axis))-gripperToBase0;
     move_srv.request.a = 0.0;
     move_srv.request.b = 0.0;
     move_srv.request.c = 0.0;
-    move_srv.request.speed = 0.10;
+    move_srv.request.speed = 0.05;
+    move_srv.request.elbow = 0.0;
+    move_srv.request.force_limit = 5.0;  
+
+    //Transform to base coordinates
+    ROS_INFO("Transformed base frame coordinates:");
+    ROS_INFO("  x: %.3f m", move_srv.request.x);
+    ROS_INFO("  y: %.3f m", move_srv.request.y);
+    ROS_INFO("  z: %.3f m", move_srv.request.z);
+    
 
     if (move_client.call(move_srv)) {
         ROS_INFO("Moved the arm above the block.");
@@ -52,29 +82,31 @@ int main(int argc, char** argv) {
     }
     ros::Duration(1.0).sleep();
 
-    // 2. Open the gripper
-    gripper_srv.request.option = "release";
-    gripper_srv.request.move_width = 0.08;
-    gripper_srv.request.clamp_width = 0.0;
-    gripper_srv.request.release_width = 0.08;
+    // // 2. Open the gripper
+    // gripper_srv.request.option = "release";
+    // gripper_srv.request.move_width = 0.08;
+    // gripper_srv.request.clamp_width = 0.0;
+    // gripper_srv.request.release_width = 0.08;
 
-    if (gripper_client.call(gripper_srv)) {
-        ROS_INFO("Opened the gripper.");
-    } else {
-        ROS_ERROR("Failed to open gripper.");
-        return 1;
-    }
-    ros::Duration(1.0).sleep();
+    // if (gripper_client.call(gripper_srv)) {
+    //     ROS_INFO("Opened the gripper.");
+    // } else {
+    //     ROS_ERROR("Failed to open gripper.");
+    //     return 1;
+    // }
+    // ros::Duration(1.0).sleep();
 
-    // 3. Move down to the block
-    move_srv.request.z = current_block_pos.pose.position.z; // Block height (center)
-    if (move_client.call(move_srv)) {
-        ROS_INFO("Moved the arm down to the block.");
-    } else {
-        ROS_ERROR("Failed to move down to the block.");
-        return 1;
-    }
-    ros::Duration(1.0).sleep();
+    // // 3. Move down to the block
+    // move_srv.request.z = current_block_pos.pose.position.z;
+    // move_srv.request.elbow = 0.0;        
+    // move_srv.request.force_limit = 5.0;  
+    // if (move_client.call(move_srv)) {
+    //     ROS_INFO("Moved the arm down to the block.");
+    // } else {
+    //     ROS_ERROR("Failed to move down to the block.");
+    //     return 1;
+    // }
+    // ros::Duration(1.0).sleep();
 
     // 4. Clamp the block
     gripper_srv.request.option = "clamp";
@@ -91,7 +123,9 @@ int main(int argc, char** argv) {
     ros::Duration(1.0).sleep();
 
     // 5. Lift the block
-    move_srv.request.z = 0.2; // Lift back up
+    move_srv.request.z = current_block_pos.pose.position.z + 0.10;
+    move_srv.request.elbow = 0.0;        
+    move_srv.request.force_limit = 5.0;  
     if (move_client.call(move_srv)) {
         ROS_INFO("Lifted the block.");
     } else {
@@ -109,6 +143,8 @@ int main(int argc, char** argv) {
     move_srv.request.b = 0.0;
     move_srv.request.c = 0.0;
     move_srv.request.speed = 0.10;
+    move_srv.request.elbow = 0.0;        
+    move_srv.request.force_limit = 5.0;  
 
     if (move_client.call(move_srv)) {
         ROS_INFO("Moved above the place tray.");
@@ -120,6 +156,7 @@ int main(int argc, char** argv) {
 
     // 7. Lower to the tray
     move_srv.request.z = 0.055348; // Tray height (adjust for the tray)
+    
     if (move_client.call(move_srv)) {
         ROS_INFO("Lowered to the tray.");
     } else {

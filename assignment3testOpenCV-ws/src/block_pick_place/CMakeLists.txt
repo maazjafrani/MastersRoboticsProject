@@ -17,6 +17,9 @@ find_package(catkin REQUIRED COMPONENTS
   message_filters
   franka_gripper
   franka_msgs
+  tf2
+  tf2_ros
+  tf2_geometry_msgs
 )
 
 ## System dependencies are found with CMake's conventions
@@ -111,7 +114,7 @@ find_package(catkin REQUIRED COMPONENTS
 catkin_package(
 #  INCLUDE_DIRS include
 #  LIBRARIES block_pick_place
-#  CATKIN_DEPENDS cv_bridge geometry_msgs image_transport message_filters roscpp sensor_msgs std_msgs
+   # CATKIN_DEPENDS cv_bridge geometry_msgs image_transport message_filters roscpp sensor_msgs std_msgs tf2 tf2_ros tf2_geometry_msgs
 #  DEPENDS system_lib
 )
 
@@ -215,3 +218,6 @@ target_link_libraries(block_detector ${catkin_LIBRARIES})
 
 add_executable(pick_place src/pick_place.cpp)
 target_link_libraries(pick_place ${catkin_LIBRARIES})
+
+add_executable(pick_place1 src/pick_place1.cpp)
+target_link_libraries(pick_place1 ${catkin_LIBRARIES})
