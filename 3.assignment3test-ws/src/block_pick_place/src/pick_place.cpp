@@ -13,19 +13,26 @@
 
  
 
-geometry_msgs::PoseStamped current_block_pos;
-
-bool block_detected = false;
+geometry_msgs::PoseStamped current_pick_pos;
+bool pick_detected = false;
+geometry_msgs::PoseStamped current_place_pos;
+bool place_detected = false;
 
  
-
-void blockCallback(const geometry_msgs::PoseStamped::ConstPtr& msg) {
-
-    current_block_pos = *msg;
-
-    block_detected = true;
-
+void pickCallback(const geometry_msgs::PoseStamped::ConstPtr& msg) {
+    current_pick_pos = *msg;
+    pick_detected = true;
+    ROS_INFO("Pick pose received.");
 }
+
+void placeCallback(const geometry_msgs::PoseStamped::ConstPtr& msg) {
+    current_place_pos = *msg;
+    place_detected = true;
+    ROS_INFO("Place pose received.");
+}
+
+
+
 
  
 
@@ -41,15 +48,14 @@ int main(int argc, char** argv) {
 
     ros::ServiceClient gripper_client = nh.serviceClient<franka_ros_example::frankX_gripper>("/frankX_service_node/frankX_gripper");
 
-    ros::Subscriber block_sub = nh.subscribe("block_pose", 1, blockCallback);
-
- 
+    ros::Subscriber pick_sub = nh.subscribe("pick_pose", 1, pickCallback);
+    ros::Subscriber place_sub = nh.subscribe("place_pose", 1, placeCallback);
 
     ros::Rate rate(10);
 
     ROS_INFO("Waiting for block detection...");
 
-    while (ros::ok() && !block_detected) {
+    while (ros::ok() && !pick_detected) {
 
         ros::spinOnce();
 
@@ -63,11 +69,11 @@ int main(int argc, char** argv) {
 
     ROS_INFO("Original camera frame coordinates:");
 
-    ROS_INFO("  x: %.3f m", current_block_pos.pose.position.x);
+    ROS_INFO("  x: %.3f m", current_pick_pos.pose.position.x);
 
-    ROS_INFO("  y: %.3f m", current_block_pos.pose.position.y);
+    ROS_INFO("  y: %.3f m", current_pick_pos.pose.position.y);
 
-    ROS_INFO("  z: %.3f m", current_block_pos.pose.position.z);
+    ROS_INFO("  z: %.3f m", current_pick_pos.pose.position.z);
 
  
 
@@ -197,19 +203,15 @@ int main(int argc, char** argv) {
     ROS_INFO("x: %.3f, y: %.3f, z: %.3f", Test_tf(0), Test_tf(1), Test_tf(2));
 
 
-
-
- 
-
     // Get block pose in camera frame
 
     Eigen::Vector4d block_camera;
 
-    block_camera << current_block_pos.pose.position.x,
+    block_camera << current_pick_pos.pose.position.x,
 
-                    current_block_pos.pose.position.y,
+                    current_pick_pos.pose.position.y,
 
-                    current_block_pos.pose.position.z,
+                    current_pick_pos.pose.position.z,
 
                     1.0;                
 
@@ -217,19 +219,24 @@ int main(int argc, char** argv) {
 
     // Transform block to base frame
 
-    Eigen::Vector4d block_base = T_base_camera * block_camera;
+    Eigen::Vector4d pick_pose = T_base_camera * block_camera;
 
  
 
     ROS_INFO("Block detected in base frame:");
 
-    ROS_INFO("x: %.3f, y: %.3f, z: %.3f", block_base(0), block_base(1), block_base(2));
+    ROS_INFO("x: %.3f, y: %.3f, z: %.3f", pick_pose(0), pick_pose(1), pick_pose(2));
+
+
 
  
 
-    //2 fingers/clamps are 10cm below the gripper center:
+    /*
+        since the gripper fingers along y axis dont come in between the clamps,
+        hence a offset is added so that the clamps always come in between the block
+    */
 
-    const double gripper_finger_offset_z = 0.15;
+    const double gripper_finger_offset_Y = 0.040;
 
  
 
@@ -243,22 +250,11 @@ int main(int argc, char** argv) {
 
     //1. Move above block
 
-    move_srv.request.x = block_base(0);
+    move_srv.request.x = pick_pose(0);
 
-    move_srv.request.y = block_base(1) + 0.045;
+    move_srv.request.y = pick_pose(1) + gripper_finger_offset_Y;
 
-    move_srv.request.z = block_base(2);
-
-    move_srv.request.a = roll;
-
-    move_srv.request.b = pitch;
-
-    move_srv.request.c = yaw;
-    move_srv.request.a = 0.0;
-
-    move_srv.request.b = 0.0;
-
-    move_srv.request.c = 0.0;
+    move_srv.request.z = pick_pose(2);
 
 
     move_srv.request.speed = 0.10;
@@ -267,7 +263,7 @@ int main(int argc, char** argv) {
 
     move_srv.request.force_limit = 5.0;
 
-    //Final Pick coordinates
+    //Pick coordinates in base:
     ROS_INFO("Transformed base frame coordinates:");
     ROS_INFO("  x: %.3f m", move_srv.request.x);
     ROS_INFO("  y: %.3f m", move_srv.request.y);
@@ -291,69 +287,15 @@ int main(int argc, char** argv) {
     ros::Duration(1.0).sleep();
     
 
- 
-
-    // // 2. Open gripper
-
-    // gripper_srv.request.option = "release";
-
-    // gripper_srv.request.move_width = 0.08;
-
-    // gripper_srv.request.clamp_width = 0.0;
-
-    // gripper_srv.request.release_width = 0.08;
-
- 
-
-    // gripper_client.call(gripper_srv);
-
-    // ros::Duration(1.0).sleep();
-
- 
-
-    // if (gripper_client.call(gripper_srv)) {
-
-    //     ROS_INFO("Opened the gripper.");
-
-    // } else {
-
-    //     ROS_ERROR("Failed to open gripper.");
-
-    //     return 1;
-
-    // }
-
-    // ros::Duration(1.0).sleep();
-
- 
-
-    // // 3. Move down to block
-
-    // move_srv.request.z = block_base(2) + 0.01; // approach surface
-
-    // if (move_client.call(move_srv)) {
-
-    //     ROS_INFO("Moved down to block.");
-
-    // } else {
-
-    //     ROS_ERROR("Failed to move to block.");
-
-    //     return 1;
-
-    // }
-
-    // ros::Duration(1.0).sleep();
 
 
-
-    // 4. Clamp the block
+    // 2. Clamp the block to pick the block up:
 
     gripper_srv.request.option = "clamp";
 
     gripper_srv.request.move_width = 0.0;
 
-    gripper_srv.request.clamp_width = 0.027; // adjust for the block
+    gripper_srv.request.clamp_width = 0.027;
 
     gripper_srv.request.release_width = 0.0;
 
@@ -375,47 +317,67 @@ int main(int argc, char** argv) {
 
  
 
-    // 5. Lift block
+    // 3. Lift the arm back up to its initial postion while holding the block:
 
-    move_srv.request.z = block_base(2) + 0.15+ gripper_finger_offset_z;
+     /*
+        As for placing the block, move the robot arm back to initial postion
+        so that camera has a wider view and user can see a wider area to place the block
+    */
 
-    move_srv.request.elbow = 0.0;        
 
-    move_srv.request.force_limit = 5.0;  
-
- 
+    //Move arm back to initial position
+    move_srv.request.x = 0.307;
+    move_srv.request.y = 0.0;
+    move_srv.request.z = 0.490;
+    move_srv.request.a = 0.0;
+    move_srv.request.b = 0.0;
+    move_srv.request.c = 0.0;
+    move_srv.request.speed = 0.10;
+    move_srv.request.elbow = 0.0;
+    move_srv.request.force_limit = 5.0;
 
     if (move_client.call(move_srv)) {
-
-        ROS_INFO("Lifted block.");
-
+        ROS_INFO("Returned to initial position.");
     } else {
-
-        ROS_ERROR("Failed to lift block.");
-
+        ROS_ERROR("Failed to return to initial position.");
         return 1;
-
     }
-
-    ros::Duration(1.0).sleep();
 
  
 
     // ----- PLACE -----
 
-    // 6. Move above the place tray (example coordinates)
 
-    move_srv.request.x = 0.504103;
+    // ------ Wait for place location ------
+    ROS_INFO("Pick complete. Click placement location in image:");
 
-    move_srv.request.y = 0.219654;
+    place_detected = false;
+    
+    while (ros::ok() && !place_detected) {
+        ros::spinOnce();
+        rate.sleep();
+    }
 
-    move_srv.request.z = 0.2;
+    // Transform place location
+    Eigen::Vector4d place_camera;
+    place_camera << current_place_pos.pose.position.x,
+                    current_place_pos.pose.position.y,
+                    current_place_pos.pose.position.z,
+                    1.0;
+    Eigen::Vector4d place_base = T_base_camera * place_camera;
 
-    move_srv.request.a = 0.0;
 
-    move_srv.request.b = 0.0;
 
-    move_srv.request.c = 0.0;
+    ROS_INFO("Place location in base frame:");
+
+    ROS_INFO("x: %.3f, y: %.3f, z: %.3f", place_base(0), place_base(1), place_base(2));
+
+
+    // 4. Place the block:
+
+    move_srv.request.x = place_base(0);
+    move_srv.request.y = place_base(1) + 0.055;
+    move_srv.request.z = place_base(2);  
 
     move_srv.request.speed = 0.10;
 
@@ -427,11 +389,11 @@ int main(int argc, char** argv) {
 
     if (move_client.call(move_srv)) {
 
-        ROS_INFO("Moved above the place tray.");
+        ROS_INFO("Moved the block to the place location");
 
     } else {
 
-        ROS_ERROR("Failed to move above the place tray.");
+        ROS_ERROR("Failed to move above the place location");
 
         return 1;
 
@@ -439,31 +401,9 @@ int main(int argc, char** argv) {
 
     ros::Duration(1.0).sleep();
 
- 
 
-    // 7. Lower to the tray
 
-    move_srv.request.z = 0.055348; // Tray height (adjust for the tray)
-
-   
-
-    if (move_client.call(move_srv)) {
-
-        ROS_INFO("Lowered to the tray.");
-
-    } else {
-
-        ROS_ERROR("Failed to lower to tray.");
-
-        return 1;
-
-    }
-
-    ros::Duration(1.0).sleep();
-
- 
-
-    // 8. Release the block
+    // 5. Release the block:
 
     gripper_srv.request.option = "release";
 
@@ -489,27 +429,24 @@ int main(int argc, char** argv) {
 
     ros::Duration(1.0).sleep();
 
- 
-
-    // 9. Lift the gripper back up
-
-    move_srv.request.z = 0.2;
+    // 6. Move arm back to initial position
+    move_srv.request.x = 0.307;
+    move_srv.request.y = 0.0;
+    move_srv.request.z = 0.490;
+    move_srv.request.a = 0.0;
+    move_srv.request.b = 0.0;
+    move_srv.request.c = 0.0;
+    move_srv.request.speed = 0.10;
+    move_srv.request.elbow = 0.0;
+    move_srv.request.force_limit = 5.0;
 
     if (move_client.call(move_srv)) {
-
-        ROS_INFO("Lifted the gripper after placing the block.");
-
+        ROS_INFO("Returned to initial position.");
     } else {
-
-        ROS_ERROR("Failed to lift after placing.");
-
+        ROS_ERROR("Failed to return to initial position.");
         return 1;
-
     }
 
-    ros::Duration(1.0).sleep();
-
- 
 
     ROS_INFO("Pick and Place completed successfully!");
 

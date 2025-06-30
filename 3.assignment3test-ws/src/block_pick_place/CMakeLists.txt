@@ -25,6 +25,7 @@ find_package(catkin REQUIRED COMPONENTS
 find_package(Eigen3 REQUIRED)
 
 
+
 ## System dependencies are found with CMake's conventions
 # find_package(Boost REQUIRED COMPONENTS system)
 
@@ -231,3 +232,5 @@ target_link_libraries(pick_place4 ${catkin_LIBRARIES})
 
 add_executable(click_pixel_picker src/click_pixel_picker.cpp)
 target_link_libraries(click_pixel_picker ${catkin_LIBRARIES})
+
+

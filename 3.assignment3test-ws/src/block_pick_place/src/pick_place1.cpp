@@ -14,9 +14,9 @@ int main(int argc, char** argv) {
     franka_ros_example::frankX_gripper gripper_srv;
 
     // 1. Move above the block to its center
-    move_srv.request.x = 0.407;
-    move_srv.request.y = 0.0;
-    move_srv.request.z = 0.090;
+    move_srv.request.x = 0.340;
+    move_srv.request.y = 0.221;
+    move_srv.request.z = 0.087;
     move_srv.request.a = 0.0;
     move_srv.request.b = 0.0;
     move_srv.request.c = 0.0;
