@@ -1,0 +1,277 @@
+#include <opencv2/opencv.hpp>
+#include <iostream>
+#include <fstream>
+#include <vector>
+#include <algorithm>
+#include <cmath>
+
+const int ROWS = 6;
+const int COLS = 7;
+
+enum Chip {
+    EMPTY  = 0,
+    RED    = 1,
+    YELLOW = 2,
+    BLUE   = 3
+};
+
+cv::Scalar lower_red1(0,100,100), upper_red1(10,255,255);
+cv::Scalar lower_red2(160,100,100), upper_red2(179,255,255);
+cv::Scalar lower_yellow(20,100,100), upper_yellow(35,255,255);
+cv::Scalar lower_blue(80, 80, 50), upper_blue(130, 255, 255);
+
+std::string chipToString(Chip chip) {
+    switch(chip){
+        case RED:    return "1";
+        case YELLOW: return "2";
+        case BLUE:   return "3";
+        default:     return "0";
+    }
+}
+
+Chip classifyColor(const cv::Mat& img, const cv::Point& center, int radius) {
+    int r = std::max(5, radius/3);
+    cv::Rect roi(center.x-r, center.y-r, 2*r, 2*r);
+    roi &= cv::Rect(0,0,img.cols,img.rows);
+
+    cv::Mat patch = img(roi), hsv;
+    cv::cvtColor(patch, hsv, cv::COLOR_BGR2HSV);
+    cv::Mat m1,m2,my;
+    cv::inRange(hsv, lower_red1, upper_red1, m1);
+    cv::inRange(hsv, lower_red2, upper_red2, m2);
+    cv::inRange(hsv, lower_yellow, upper_yellow, my);
+
+    int redCount    = cv::countNonZero(m1)+cv::countNonZero(m2);
+    int yellowCount = cv::countNonZero(my);
+    int blueCount   = cv::countNonZero(mb);
+    int thr         = patch.total()/4;
+    if(redCount>thr)    return RED;
+    if(yellowCount>thr) return YELLOW;
+    if(blueCount > thr)   return BLUE;
+    return EMPTY;
+}
+
+int main(){
+    cv::Mat img = cv::imread("pics/robot_camera3.jpeg");
+    if(img.empty()){
+        std::cerr << "Fehler: Bild konnte nicht geladen werden.\n";
+        return 1;
+    }
+
+    // Blau-Maske
+    cv::Mat hsv, blueMask;
+    cv::cvtColor(img, hsv, cv::COLOR_BGR2HSV);
+    cv::inRange(hsv, lower_blue, upper_blue, blueMask);
+
+    cv::morphologyEx(blueMask, blueMask, cv::MORPH_CLOSE,
+                     cv::getStructuringElement(cv::MORPH_RECT, {9, 9}));
+    cv::morphologyEx(blueMask, blueMask, cv::MORPH_OPEN,
+                     cv::getStructuringElement(cv::MORPH_RECT, {9, 9}));
+
+    // Zeige Blau-Maske
+    cv::imshow("Brettmaske (Blau)", blueMask);
+    cv::waitKey(0);
+
+    std::vector<std::vector<cv::Point>> contours;
+    cv::findContours(blueMask, contours, cv::RETR_EXTERNAL, cv::CHAIN_APPROX_SIMPLE);
+
+    // Robustere Brett-Erkennung
+    int selectedIdx = -1;
+    double bestScore = 0.0;
+    std::vector<cv::Point> bestApprox;
+
+    for (int i = 0; i < contours.size(); ++i) {
+        std::vector<cv::Point> approx;
+        cv::approxPolyDP(contours[i], approx, 0.04 * cv::arcLength(contours[i], true), true);
+
+        if (approx.size() < 4) continue;
+
+        cv::Rect rect = cv::boundingRect(approx);
+        double area = cv::contourArea(contours[i]);
+
+        if (area < 10000 || area > img.cols * img.rows * 0.9) continue;
+
+        float aspectRatio = float(rect.width) / float(rect.height);
+        if (aspectRatio < 0.8 || aspectRatio > 1.6) continue;
+
+        double score = area * (1.0 - std::abs(aspectRatio - (7.0 / 6.0)));
+
+        if (score > bestScore) {
+            bestScore = score;
+            selectedIdx = i;
+            bestApprox = approx;
+        }
+    }
+
+    // if (selectedIdx < 0) {
+    //     std::cerr << "Fallback: Rechteck nicht erkannt – nutze größte Bounding Box\n";
+    //     int maxIdx = -1;
+    //     double maxArea = 0;
+    //     for (int i = 0; i < contours.size(); ++i) {
+    //         double area = cv::contourArea(contours[i]);
+    //         if (area > maxArea) {
+    //             maxArea = area;
+    //             maxIdx = i;
+    //         }
+    //     }
+    //     if (maxIdx < 0) {
+    //         std::cerr << "Keine gültige Kontur gefunden.\n";
+    //         return 1;
+    //     }
+    //     cv::Rect boardRect = cv::boundingRect(contours[maxIdx]) & cv::Rect(0, 0, img.cols, img.rows);
+    //     img = img(boardRect).clone();
+    // } else {
+    //     std::sort(bestApprox.begin(), bestApprox.end(), [](const cv::Point& a, const cv::Point& b) {
+    //         return a.y < b.y || (a.y == b.y && a.x < b.x);
+    //     });
+    //     if (bestApprox[0].x > bestApprox[1].x) std::swap(bestApprox[0], bestApprox[1]);
+    //     if (bestApprox[2].x < bestApprox[3].x) std::swap(bestApprox[2], bestApprox[3]);
+
+    //     std::vector<cv::Point2f> src = {
+    //         bestApprox[0], bestApprox[1], bestApprox[3], bestApprox[2]
+    //     };
+    //     float width = 700, height = 600;
+    //     std::vector<cv::Point2f> dst = {
+    //         {0,0}, {width-1,0}, {width-1,height-1}, {0,height-1}
+    //     };
+
+    //     cv::Mat transform = cv::getPerspectiveTransform(src, dst);
+    //     cv::Mat board;
+    //     cv::warpPerspective(img, board, transform, cv::Size(width, height));
+    //     img = board.clone();
+    // }
+
+    // Zeige zugeschnittenes Brett
+    cv::imshow("Zugeschnittenes Brett", img);
+    cv::waitKey(0);
+
+    // Vorbereitung für Kreiserkennung
+    cv::Mat boardGray, boardBlur;
+    cv::cvtColor(img, boardGray, cv::COLOR_BGR2GRAY);
+    cv::equalizeHist(boardGray, boardGray);
+    cv::GaussianBlur(boardGray, boardBlur, cv::Size(11,11), 3);
+
+    cv::imshow("Grau (equalized)", boardGray);
+    cv::waitKey(0);
+
+    std::vector<cv::Vec3f> circles;
+    cv::HoughCircles(boardBlur, circles, cv::HOUGH_GRADIENT,
+                     1.0, 60, 120, 18, 28, 52);
+    std::cout << "Hough-Kreise: " << circles.size() << std::endl;
+
+    if (circles.size() < 42) {
+        std::cout << "Nutze erweiterten Fallback (adaptive Methoden)…\n";
+        std::vector<cv::Vec3f> foundCircles;
+
+        auto extractCirclesFrom = [&](const cv::Mat& src, const std::string& label) {
+            cv::Mat gray, bin;
+            if (src.channels() == 3)
+                cv::cvtColor(src, gray, cv::COLOR_BGR2GRAY);
+            else
+                gray = src.clone();
+
+            cv::equalizeHist(gray, gray);
+            cv::adaptiveThreshold(gray, bin, 255,
+                                  cv::ADAPTIVE_THRESH_MEAN_C, cv::THRESH_BINARY_INV,
+                                  15, 10);
+
+            cv::morphologyEx(bin, bin, cv::MORPH_OPEN,
+                             cv::getStructuringElement(cv::MORPH_ELLIPSE, {5,5}));
+
+            cv::imshow("Adaptive "+label, bin);
+            cv::waitKey(0);
+
+            std::vector<std::vector<cv::Point>> ct;
+            cv::findContours(bin, ct, cv::RETR_EXTERNAL, cv::CHAIN_APPROX_SIMPLE);
+
+            for (const auto& c : ct) {
+                double area = cv::contourArea(c);
+                if (area < 800) continue;
+                double peri = cv::arcLength(c, true);
+                double roundness = 4 * M_PI * area / (peri * peri);
+                if (roundness < 0.6) continue;
+
+                cv::Moments m = cv::moments(c);
+                int cx = int(m.m10 / m.m00);
+                int cy = int(m.m01 / m.m00);
+                float r = std::sqrt(area / M_PI);
+                foundCircles.push_back(cv::Vec3f(cx, cy, r));
+            }
+        };
+
+        extractCirclesFrom(img, "Original");
+        extractCirclesFrom(boardGray, "Gray");
+
+        std::vector<cv::Vec3f> uniqueCircles;
+        for (const auto& c : foundCircles) {
+            bool isDuplicate = false;
+            for (const auto& u : uniqueCircles) {
+                float dist = std::sqrt(std::pow(c[0]-u[0],2) + std::pow(c[1]-u[1],2));
+                if (dist < 15) {
+                    isDuplicate = true;
+                    break;
+                }
+            }
+            if (!isDuplicate)
+                uniqueCircles.push_back(c);
+        }
+
+        circles = uniqueCircles;
+        std::cout << "Kontur-Kreise (gesamt): " << circles.size() << std::endl;
+    }
+
+    if (circles.size() != 42) {
+        std::cerr << "Es wurden " << circles.size() << " Kreise erkannt (sollten 42 sein).\n";
+    }
+
+    cv::Mat vis;
+    cv::cvtColor(boardGray, vis, cv::COLOR_GRAY2BGR);
+    for (const auto& c : circles) {
+        cv::Point ctr(cvRound(c[0]), cvRound(c[1]));
+        int rad = cvRound(c[2]);
+        cv::circle(vis, ctr, rad, cv::Scalar(0,255,0), 2);
+    }
+    cv::namedWindow("Detected Circles in ROI", cv::WINDOW_NORMAL);
+    cv::resizeWindow("Detected Circles in ROI", 1000, 800);
+    cv::imshow("Detected Circles in ROI", vis);
+    cv::waitKey(0);
+
+    std::sort(circles.begin(), circles.end(),
+              [](const cv::Vec3f& a, const cv::Vec3f& b){
+                  return a[1] < b[1];
+              });
+
+    Chip state[ROWS][COLS] = {};
+    for (int r = 0; r < ROWS; ++r) {
+        std::vector<cv::Vec3f> row(circles.begin() + r * COLS, circles.begin() + (r + 1) * COLS);
+        std::sort(row.begin(), row.end(), [](const cv::Vec3f& a, const cv::Vec3f& b) {
+            return a[0] < b[0];
+        });
+
+        for (int c = 0; c < COLS; ++c) {
+            cv::Point cen(cvRound(row[c][0]), cvRound(row[c][1]));
+            int rad = cvRound(row[c][2]);
+            state[r][c] = classifyColor(img, cen, rad);
+            cv::circle(img, cen, rad, {255,255,255}, 2);
+            cv::putText(img, chipToString(state[r][c]),
+                        {cen.x - rad / 2, cen.y + rad / 2},
+                        cv::FONT_HERSHEY_SIMPLEX, 0.6, {0, 0, 0}, 2);
+        }
+    }
+
+    std::cout << "Board state:\n";
+    std::ofstream fo("board.txt");
+    for(int r=0;r<ROWS;++r){
+        for(int c=0;c<COLS;++c){
+            std::cout<<chipToString(state[r][c])<<" ";
+            fo<<int(state[r][c])<<" ";
+        }
+        std::cout<<"\n"; fo<<"\n";
+    }
+    fo.close();
+
+    cv::imwrite("output_grid_scan.jpg", img);
+    cv::imshow("Annotated Final Board", img);
+    cv::waitKey(0);
+    return 0;
+}
