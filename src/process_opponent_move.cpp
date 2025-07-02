@@ -21,7 +21,7 @@ public:
         board_img_pub_ = nh_.advertise<sensor_msgs::Image>("board_img", 1);
         move_robot_pub_ = nh_.advertise<std_msgs::Empty>("move_robot_to_camera", 1); // Dummy topic for robot movement
         cheating_pub_ = nh_.advertise<std_msgs::String>("cheating_detected", 1);
-        board_matrix_pub_ = nh_.advertise<std_msgs::CharMultiArray>("board_matrix", 1);
+        board_matrix_pub_ = nh_.advertise<std_msgs::Int32MultiArray>("board_matrix", 1);
     }
 
 private:
