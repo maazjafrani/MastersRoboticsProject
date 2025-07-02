@@ -43,20 +43,6 @@ std::vector<int32_t> flattenBoard(const std::vector<std::vector<int>>& board) {
 
 // ===== Callbacks =====
 
-void boardCallback(const std_msgs::Int32MultiArray::ConstPtr& msg) {
-    if (msg->data.size() != 42) {
-        ROS_WARN("Board matrix size mismatch.");
-        return;
-    }
-
-    // Update internal board
-    for (int i = 0; i < 6; ++i)
-        for (int j = 0; j < 7; ++j)
-            board[i][j] = msg->data[i * 7 + j];
-
-    ROS_INFO("Board updated.");
-}
-
 void cheatCallback(const std_msgs::Bool::ConstPtr& msg) {
     if (msg->data) {
         game_status = "cheating";
@@ -66,9 +52,40 @@ void cheatCallback(const std_msgs::Bool::ConstPtr& msg) {
     }
 }
 
-void aiMoveCallback(const std_msgs::Int32MultiArray::ConstPtr& msg) {
-    // After robot moves, it's the other player's turn
+// Helper: Update board from message
+void updateBoardFromMsg(const std_msgs::Int32MultiArray::ConstPtr& msg) {
+    if (msg->data.size() != 42) {
+        ROS_WARN("Board matrix size mismatch.");
+        return;
+    }
+    for (int i = 0; i < 6; ++i)
+        for (int j = 0; j < 7; ++j)
+            board[i][j] = msg->data[i * 7 + j];
+    ROS_INFO("Board updated.");
+}
+
+// Helper: Update board from a flattened 42-element array
+void setBoardFromArray(const std::vector<int32_t>& arr) {
+    if (arr.size() != 42) {
+        ROS_WARN("Board matrix size mismatch.");
+        return;
+    }
+    for (int i = 0; i < 6; ++i)
+        for (int j = 0; j < 7; ++j)
+            board[i][j] = arr[i * 7 + j];
+    ROS_INFO("Board updated from array.");
+}
+
+void boardStateRobotCallback(const std_msgs::Int32MultiArray::ConstPtr& msg) {
+    setBoardFromArray(msg->data);
+    // After robot moves, it's the component's turn
     current_turn = robot_is_player1 ? Turn::Player2 : Turn::Player1;
+}
+
+void boardStateOpponentCallback(const std_msgs::Int32MultiArray::ConstPtr& msg) {
+    setBoardFromArray(msg->data);
+    // After opponent moves, it's the robot's turn
+    current_turn = robot_is_player1 ? Turn::Player1 : Turn::Player2;
 }
 
 // ===== Game State Publisher =====
@@ -99,9 +116,9 @@ int main(int argc, char** argv) {
     game_status = "playing";
     winner = Winner::None;
 
-    ros::Subscriber board_sub = nh.subscribe("board_matrix", 1, boardCallback);
     ros::Subscriber cheat_sub = nh.subscribe("cheating_detected", 1, cheatCallback);
-    ros::Subscriber ai_sub = nh.subscribe("ai_move", 1, aiMoveCallback);
+    ros::Subscriber board_state_robot_sub = nh.subscribe("board_state/robot", 1, boardStateRobotCallback);
+    ros::Subscriber board_state_opponent_sub = nh.subscribe("board_state/opponent", 1, boardStateOpponentCallback);
 
     ros::Publisher state_pub = nh.advertise<connect4_game::GameState>("game_state", 1);
     ros::Publisher robot_turn_pub = nh.advertise<std_msgs::Empty>("robot_turn", 1);
