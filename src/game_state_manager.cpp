@@ -24,6 +24,7 @@ std::string winnerToString(Winner w) {
 }
 
 // Internal board state
+// Board encoding: 0 = empty, 1 = player1 (Red), 2 = player2 (Yellow), 3 = blue chip
 std::vector<std::vector<int>> board(6, std::vector<int>(7, 0));
 Turn current_turn = Turn::Player1;  // Player1 starts
 int blockers_per_player = 2;        // Default, can be set via param
@@ -77,12 +78,14 @@ void setBoardFromArray(const std::vector<int32_t>& arr) {
 }
 
 void boardStateRobotCallback(const std_msgs::Int32MultiArray::ConstPtr& msg) {
+    ROS_INFO("Received board state from robot.");
     setBoardFromArray(msg->data);
     // After robot moves, it's the component's turn
     current_turn = robot_is_player1 ? Turn::Player2 : Turn::Player1;
 }
 
 void boardStateOpponentCallback(const std_msgs::Int32MultiArray::ConstPtr& msg) {
+    ROS_INFO("Received board state from opponent.");
     setBoardFromArray(msg->data);
     // After opponent moves, it's the robot's turn
     current_turn = robot_is_player1 ? Turn::Player1 : Turn::Player2;

@@ -7,6 +7,9 @@
 #include <string>
 #include <vector>
 
+// Board encoding: 'E' = empty, 'B' = blue chip, 'R' = player1 (Red), 'Y' = player2 (Yellow)
+// NOTE: 'R' is for player1, 'Y' is for player2
+
 class ProcessOpponentMove {
 public:
     ProcessOpponentMove(ros::NodeHandle& nh)
@@ -14,10 +17,11 @@ public:
         opponent_turn_sub_ = nh_.subscribe("opponent_turn", 1, &ProcessOpponentMove::opponentTurnCallback, this);
         game_state_sub_ = nh_.subscribe("game_state", 1, &ProcessOpponentMove::gameStateCallback, this);
         current_board_sub_ = nh_.subscribe("current_board", 1, &ProcessOpponentMove::currentBoardCallback, this);
+        
         board_img_pub_ = nh_.advertise<sensor_msgs::Image>("board_img", 1);
         move_robot_pub_ = nh_.advertise<std_msgs::Empty>("move_robot_to_camera", 1); // Dummy topic for robot movement
         cheating_pub_ = nh_.advertise<std_msgs::String>("cheating_detected", 1);
-        board_matrix_pub_ = nh_.advertise<std_msgs::Int32MultiArray>("board_matrix", 1);
+        board_matrix_pub_ = nh_.advertise<std_msgs::CharMultiArray>("board_matrix", 1);
     }
 
 private:
@@ -30,6 +34,7 @@ private:
     ros::Publisher cheating_pub_;
     ros::Publisher board_matrix_pub_;
 
+    // Board encoding: 0 = empty, 1 = player1 (Red), 2 = player2 (Yellow), 3 = blue chip
     std::vector<int32_t> new_board;
     bool received_new_board;
     std::string robot_player_;
