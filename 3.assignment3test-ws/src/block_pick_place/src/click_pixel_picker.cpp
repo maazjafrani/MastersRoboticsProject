@@ -6,6 +6,7 @@
 #include <geometry_msgs/PoseStamped.h>
 #include <image_geometry/pinhole_camera_model.h>
 
+// Globals
 cv::Mat current_rgb_image;
 cv::Mat current_depth_image;
 std_msgs::Header latest_rgb_header;
@@ -14,11 +15,12 @@ bool depth_received = false;
 bool cam_info_received = false;
 
 image_geometry::PinholeCameraModel cam_model;
+ros::Publisher surface_pose_pub;
 ros::Publisher pick_pose_pub;
 ros::Publisher place_pose_pub;
 
-enum Mode { PICK, PLACE };
-Mode current_mode = PICK;
+enum Mode { SURFACE, PICK, PLACE };
+Mode current_mode = SURFACE;
 
 void onMouse(int event, int x, int y, int, void*) {
     if (event != cv::EVENT_LBUTTONDOWN) return;
@@ -66,9 +68,19 @@ void onMouse(int event, int x, int y, int, void*) {
     ROS_INFO("3D Camera Coordinates: X=%.3f m, Y=%.3f m, Z=%.3f m", xyz.x, xyz.y, xyz.z);
 
     // Visual feedback
-    cv::Scalar color = (current_mode == PICK) ? cv::Scalar(0, 255, 0) : cv::Scalar(255, 0, 0);
+    cv::Scalar color;
+    std::string mode_str;
+    if (current_mode == SURFACE) {
+        color = cv::Scalar(0, 255, 255); // Yellow
+        mode_str = "MODE: SURFACE";
+    } else if (current_mode == PICK) {
+        color = cv::Scalar(0, 255, 0);   // Green
+        mode_str = "MODE: PICK";
+    } else {
+        color = cv::Scalar(255, 0, 0);   // Blue
+        mode_str = "MODE: PLACE";
+    }
     cv::circle(current_rgb_image, cv::Point(x, y), 4, color, -1);
-    std::string mode_str = (current_mode == PICK) ? "MODE: PICK" : "MODE: PLACE";
     cv::putText(current_rgb_image, mode_str, cv::Point(10,30), cv::FONT_HERSHEY_SIMPLEX, 1, cv::Scalar(0,0,255), 2);
     cv::imshow("RGB View", current_rgb_image);
 
@@ -80,14 +92,18 @@ void onMouse(int event, int x, int y, int, void*) {
     pose_msg.pose.position.z = xyz.z;
     pose_msg.pose.orientation.w = 1.0;
 
-    if (current_mode == PICK) {
+    if (current_mode == SURFACE) {
+        surface_pose_pub.publish(pose_msg);
+        ROS_INFO("Published SURFACE PoseStamped to surface_pose topic.");
+        current_mode = PICK;
+    } else if (current_mode == PICK) {
         pick_pose_pub.publish(pose_msg);
         ROS_INFO("Published PICK PoseStamped to pick_pose topic.");
-        current_mode = PLACE; // Switch to PLACE mode for next click
-    } else {
+        current_mode = PLACE;
+    } else { // PLACE
         place_pose_pub.publish(pose_msg);
         ROS_INFO("Published PLACE PoseStamped to place_pose topic.");
-        current_mode = PICK; // Switch back to PICK mode for next click
+        current_mode = SURFACE;
     }
 }
 
@@ -97,7 +113,10 @@ void rgbCallback(const sensor_msgs::ImageConstPtr& msg) {
         current_rgb_image = cv_ptr->image.clone();
         latest_rgb_header = msg->header;
         image_received = true;
-        std::string mode_str = (current_mode == PICK) ? "MODE: PICK" : "MODE: PLACE";
+        std::string mode_str;
+        if (current_mode == SURFACE) mode_str = "MODE: SURFACE";
+        else if (current_mode == PICK) mode_str = "MODE: PICK";
+        else mode_str = "MODE: PLACE";
         cv::putText(current_rgb_image, mode_str, cv::Point(10,30), cv::FONT_HERSHEY_SIMPLEX, 1, cv::Scalar(0,0,255), 2);
         cv::imshow("RGB View", current_rgb_image);
         cv::waitKey(1);
@@ -129,6 +148,7 @@ int main(int argc, char** argv) {
     ros::NodeHandle nh;
 
     // Initialize publishers
+    surface_pose_pub = nh.advertise<geometry_msgs::PoseStamped>("surface_pose", 1);
     pick_pose_pub = nh.advertise<geometry_msgs::PoseStamped>("pick_pose", 1);
     place_pose_pub = nh.advertise<geometry_msgs::PoseStamped>("place_pose", 1);
 
@@ -139,7 +159,7 @@ int main(int argc, char** argv) {
     ros::Subscriber depth_sub = nh.subscribe("/camera/aligned_depth_to_color/image_raw", 1, depthCallback);
     ros::Subscriber cam_info_sub = nh.subscribe("/camera/color/camera_info", 1, camInfoCallback);
 
-    ROS_INFO("Click alternates between PICK and PLACE. No keyboard input needed.");
+    ROS_INFO("Click sequence: SURFACE -> PICK -> PLACE. Repeat as needed.");
 
     ros::Rate rate(30);
     while (ros::ok()) {

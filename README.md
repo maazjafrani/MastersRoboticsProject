@@ -21,7 +21,7 @@ roslaunch panda_moveit_config move_group.launch
 
 6.⁠source /devel/setup.bash
 
-rosrun block_pick_place block_detector
+rosrun block_pick_place click_pixel_picker
 
 7.⁠ ⁠source /devel/setup.bash
 
