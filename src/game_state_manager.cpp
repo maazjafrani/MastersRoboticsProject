@@ -1,0 +1,129 @@
+#include <ros/ros.h>
+#include <std_msgs/Int32MultiArray.h>
+#include <std_msgs/Bool.h>
+#include <std_msgs/Empty.h>
+#include <connect4_game/GameState.h>
+#include <vector>
+#include <string>
+
+// Enum for player turn
+enum class Turn { Player1, Player2 };
+// Enum for winner
+enum class Winner { None, Player1, Player2 };
+
+// Helper functions to convert enums to strings
+std::string turnToString(Turn t) {
+    return (t == Turn::Player1) ? "Player1" : "Player2";
+}
+std::string winnerToString(Winner w) {
+    switch (w) {
+        case Winner::Player1: return "player1";
+        case Winner::Player2: return "player2";
+        default: return "none";
+    }
+}
+
+// Internal board state
+std::vector<std::vector<int>> board(6, std::vector<int>(7, 0));
+Turn current_turn = Turn::Player1;  // Player1 starts
+int blockers_per_player = 2;        // Default, can be set via param
+int robot_blockers_used = 0;
+std::string game_status = "playing";
+Winner winner = Winner::None;
+bool robot_is_player1 = false;      // Set via param
+std::string robot_player = "player2"; // Will be set in main
+
+// Helper: Flatten 2D board into 1D for GameState message
+std::vector<int32_t> flattenBoard(const std::vector<std::vector<int>>& board) {
+    std::vector<int32_t> flat;
+    for (const auto& row : board)
+        flat.insert(flat.end(), row.begin(), row.end());
+    return flat;
+}
+
+// ===== Callbacks =====
+
+void boardCallback(const std_msgs::Int32MultiArray::ConstPtr& msg) {
+    if (msg->data.size() != 42) {
+        ROS_WARN("Board matrix size mismatch.");
+        return;
+    }
+
+    // Update internal board
+    for (int i = 0; i < 6; ++i)
+        for (int j = 0; j < 7; ++j)
+            board[i][j] = msg->data[i * 7 + j];
+
+    ROS_INFO("Board updated.");
+}
+
+void cheatCallback(const std_msgs::Bool::ConstPtr& msg) {
+    if (msg->data) {
+        game_status = "cheating";
+        winner = robot_is_player1 ? Winner::Player1 : Winner::Player2;  // Robot wins if human cheats
+        ROS_WARN("Cheating detected! Robot wins.");
+        ros::shutdown(); // End the game and stop the node
+    }
+}
+
+void aiMoveCallback(const std_msgs::Int32MultiArray::ConstPtr& msg) {
+    // After robot moves, it's the other player's turn
+    current_turn = robot_is_player1 ? Turn::Player2 : Turn::Player1;
+}
+
+// ===== Game State Publisher =====
+
+void publishGameState(ros::Publisher& pub) {
+    connect4_game::GameState state;
+    state.board = flattenBoard(board);
+    state.current_turn = turnToString(current_turn);
+    state.blockers_per_player = blockers_per_player;
+    state.robot_blockers_used = robot_blockers_used;
+    state.status = game_status;
+    state.winner = winnerToString(winner);
+    state.robot_player = robot_player;
+    pub.publish(state);
+}
+
+int main(int argc, char** argv) {
+    ros::init(argc, argv, "game_state_manager");
+    ROS_INFO("Game State Manager Node Started");
+    ros::NodeHandle nh;
+
+    // Get parameters for initial setup
+    nh.param("blockers_per_player", blockers_per_player, 2);
+    nh.param("robot_is_player1", robot_is_player1, false);
+    robot_player = robot_is_player1 ? "player1" : "player2";
+    current_turn = Turn::Player1; // Player1 always starts
+    robot_blockers_used = 0;
+    game_status = "playing";
+    winner = Winner::None;
+
+    ros::Subscriber board_sub = nh.subscribe("board_matrix", 1, boardCallback);
+    ros::Subscriber cheat_sub = nh.subscribe("cheating_detected", 1, cheatCallback);
+    ros::Subscriber ai_sub = nh.subscribe("ai_move", 1, aiMoveCallback);
+
+    ros::Publisher state_pub = nh.advertise<connect4_game::GameState>("game_state", 1);
+    ros::Publisher robot_turn_pub = nh.advertise<std_msgs::Empty>("robot_turn", 1);
+    ros::Publisher opponent_turn_pub = nh.advertise<std_msgs::Empty>("opponent_turn", 1);
+
+    Turn last_turn = Turn::Player2; // Start with Player2 to ensure first turn is published correctly
+    ros::Rate rate(10);
+    while (ros::ok()) {
+        publishGameState(state_pub);
+        // Publish to the correct turn topic if the turn has changed
+        if (current_turn != last_turn) {
+            std_msgs::Empty msg;
+            if ((robot_is_player1 && current_turn == Turn::Player1) || (!robot_is_player1 && current_turn == Turn::Player2)) {
+                robot_turn_pub.publish(msg);
+            } else {
+                opponent_turn_pub.publish(msg);
+            }
+            last_turn = current_turn;
+        }
+        ros::spinOnce();
+        rate.sleep();
+    }
+
+    return 0;
+}
