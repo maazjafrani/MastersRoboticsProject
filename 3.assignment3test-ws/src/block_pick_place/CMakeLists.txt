@@ -234,3 +234,5 @@ add_executable(click_pixel_picker src/click_pixel_picker.cpp)
 target_link_libraries(click_pixel_picker ${catkin_LIBRARIES})
 
 
+add_executable(tasksheet4_pick_place src/tasksheet4_pick_place.cpp)
+target_link_libraries(tasksheet4_pick_place ${catkin_LIBRARIES})
