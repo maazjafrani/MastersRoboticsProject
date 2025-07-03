@@ -177,7 +177,7 @@ int main(){ // here i have to subscribe to img
 
     std::vector<cv::Vec3f> circles;
     cv::HoughCircles(boardBlur, circles, cv::HOUGH_GRADIENT,
-                     1.0, 60, 120, 18, 28, 52);
+                     1.0, 50, 100, 15, 24, 56);
     std::cout << "Hough-Kreise: " << circles.size() << std::endl;
 
     if (circles.size() < 42) {
