@@ -36,10 +36,11 @@ Chip classifyColor(const cv::Mat& img, const cv::Point& center, int radius) {
 
     cv::Mat patch = img(roi), hsv;
     cv::cvtColor(patch, hsv, cv::COLOR_BGR2HSV);
-    cv::Mat m1,m2,my;
+    cv::Mat m1,m2,my, mb;
     cv::inRange(hsv, lower_red1, upper_red1, m1);
     cv::inRange(hsv, lower_red2, upper_red2, m2);
     cv::inRange(hsv, lower_yellow, upper_yellow, my);
+    cv::inRange(hsv, lower_blue, upper_blue, mb);
 
     int redCount    = cv::countNonZero(m1)+cv::countNonZero(m2);
     int yellowCount = cv::countNonZero(my);
@@ -51,12 +52,32 @@ Chip classifyColor(const cv::Mat& img, const cv::Point& center, int radius) {
     return EMPTY;
 }
 
-int main(){
+cv::Mat whiteBalanceGrayWorld(const cv::Mat& input) { //so that the white background doesnt gets recognized as blue
+    std::vector<cv::Mat> channels;
+    cv::split(input, channels);
+
+    double avgR = cv::mean(channels[2])[0];
+    double avgG = cv::mean(channels[1])[0];
+    double avgB = cv::mean(channels[0])[0];
+
+    double avgGray = (avgR + avgG + avgB) / 3.0;
+
+    channels[2] = channels[2] * (avgGray / avgR);
+    channels[1] = channels[1] * (avgGray / avgG);
+    channels[0] = channels[0] * (avgGray / avgB);
+
+    cv::Mat result;
+    cv::merge(channels, result);
+    return result;
+}
+
+int main(){ // here i have to subscribe to img
     cv::Mat img = cv::imread("pics/robot_camera3.jpeg");
     if(img.empty()){
         std::cerr << "Fehler: Bild konnte nicht geladen werden.\n";
         return 1;
     }
+    img = whiteBalanceGrayWorld(img); // Weißabgleich anwenden
 
     // Blau-Maske
     cv::Mat hsv, blueMask;
