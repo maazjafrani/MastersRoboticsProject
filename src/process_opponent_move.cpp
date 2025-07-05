@@ -1,5 +1,5 @@
 #include <ros/ros.h>
-#include <connect4_game/GameState.h>
+#include <connect4/GameState.h>
 #include <std_msgs/Int32MultiArray.h>
 #include <sensor_msgs/Image.h>
 #include <std_msgs/Empty.h>
@@ -41,9 +41,9 @@ private:
     std::string current_turn_;
     int robot_blockers_used_ = 0;
     int blockers_per_player_ = 2;
-    connect4_game::GameState last_game_state_;
+    connect4::GameState last_game_state_;
 
-    void gameStateCallback(const connect4_game::GameState::ConstPtr& msg) {
+    void gameStateCallback(const connect4::GameState::ConstPtr& msg) {
         last_game_state_ = *msg;
         robot_player_ = msg->robot_player;
         current_turn_ = msg->current_turn;
@@ -79,7 +79,7 @@ private:
         auto board_after = to2D(board_after_flat);
         // Count pieces
         auto count_pieces = [](const std::vector<std::vector<int>>& board) {
-            int counts[4] = {0, 0, 0, 0};
+            std::vector<int> counts(4, 0);
             for (const auto& row : board) {
                 for (int cell : row) {
                     if (cell >= 1 && cell <= 3)

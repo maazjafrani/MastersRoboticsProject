@@ -1,0 +1,2 @@
+# RobotCommand message
+string command

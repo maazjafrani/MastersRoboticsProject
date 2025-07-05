@@ -2,9 +2,10 @@
 #include <std_msgs/Int32MultiArray.h>
 #include <std_msgs/Bool.h>
 #include <std_msgs/Empty.h>
-#include <connect4_game/GameState.h>
+#include <connect4/GameState.h>
 #include <vector>
 #include <string>
+#include <connect4/RobotCommand.h>
 
 // Enum for player turn
 enum class Turn { Player1, Player2 };
@@ -94,7 +95,7 @@ void boardStateOpponentCallback(const std_msgs::Int32MultiArray::ConstPtr& msg) 
 // ===== Game State Publisher =====
 
 void publishGameState(ros::Publisher& pub) {
-    connect4_game::GameState state;
+    connect4::GameState state;
     state.board = flattenBoard(board);
     state.current_turn = turnToString(current_turn);
     state.blockers_per_player = blockers_per_player;
@@ -123,9 +124,10 @@ int main(int argc, char** argv) {
     ros::Subscriber board_state_robot_sub = nh.subscribe("board_state/robot", 1, boardStateRobotCallback);
     ros::Subscriber board_state_opponent_sub = nh.subscribe("board_state/opponent", 1, boardStateOpponentCallback);
 
-    ros::Publisher state_pub = nh.advertise<connect4_game::GameState>("game_state", 1);
+    ros::Publisher state_pub = nh.advertise<connect4::GameState>("game_state", 1);
     ros::Publisher robot_turn_pub = nh.advertise<std_msgs::Empty>("robot_turn", 1);
     ros::Publisher opponent_turn_pub = nh.advertise<std_msgs::Empty>("opponent_turn", 1);
+    ros::Publisher cmd_pub = nh.advertise<connect4::RobotCommand>("robot_command_queue", 10);
 
     Turn last_turn = Turn::Player2; // Start with Player2 to ensure first turn is published correctly
     ros::Rate rate(10);
@@ -133,6 +135,11 @@ int main(int argc, char** argv) {
         publishGameState(state_pub);
         // Publish to the correct turn topic if the turn has changed
         if (current_turn != last_turn) {
+            // Send move_home command to robot_command_node queue
+            connect4::RobotCommand cmd_msg;
+            cmd_msg.command = "move_home";
+            cmd_pub.publish(cmd_msg);
+
             std_msgs::Empty msg;
             if ((robot_is_player1 && current_turn == Turn::Player1) || (!robot_is_player1 && current_turn == Turn::Player2)) {
                 robot_turn_pub.publish(msg);
