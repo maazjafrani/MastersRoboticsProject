@@ -4,6 +4,8 @@
 #include <vector>
 #include <algorithm>
 #include <cmath>
+#include <ros/ros.h>
+#include <std_msgs/Int32MultiArray.h>
 
 const int ROWS = 6;
 const int COLS = 7;
@@ -71,7 +73,11 @@ cv::Mat whiteBalanceGrayWorld(const cv::Mat& input) { //so that the white backgr
     return result;
 }
 
-int main(){ // here i have to subscribe to img
+int main(){
+    ros::init(argc, argv, "circle_board_detector");
+    ros::NodeHandle nh;
+    ros::Publisher board_pub = nh.advertise<std_msgs::Int32MultiArray>("current_board", 1);
+
     cv::Mat img = cv::imread("pics/robot_camera3.jpeg");
     if(img.empty()){
         std::cerr << "Fehler: Bild konnte nicht geladen werden.\n";
@@ -290,6 +296,15 @@ int main(){ // here i have to subscribe to img
         std::cout<<"\n"; fo<<"\n";
     }
     fo.close();
+
+    std_msgs::Int32MultiArray board_msg;
+    for (int r = 0; r < ROWS; ++r)
+        for (int c = 0; c < COLS; ++c)
+            board_msg.data.push_back(int(state[r][c]));
+
+    board_pub.publish(board_msg);
+    ros::spinOnce();
+
 
     cv::imwrite("output_grid_scan.jpg", img);
     cv::imshow("Annotated Final Board", img);
