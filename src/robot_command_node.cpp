@@ -12,6 +12,7 @@
 #include <mutex>
 #include <thread>
 #include <condition_variable>
+#include <sstream>
 
 std::atomic<bool> image_saved(false);
 
@@ -61,7 +62,20 @@ bool gripper_action(ros::ServiceClient& gripper_client, franka_ros_example::fran
 
 struct RobotCommandJob {
     std::string command;
+    int chip_index = 0;
+    int column_index = 0;
 };
+
+// Helper to parse command string for pick_and_place
+RobotCommandJob parseCommand(const std::string& cmd_str) {
+    RobotCommandJob job;
+    std::istringstream iss(cmd_str);
+    iss >> job.command;
+    if (job.command == "pick_and_place") {
+        iss >> job.chip_index >> job.column_index;
+    }
+    return job;
+}
 
 std::queue<RobotCommandJob> command_queue;
 std::mutex queue_mutex;
@@ -82,7 +96,6 @@ void commandProcessor(ros::NodeHandle& nh) {
             job = command_queue.front();
             command_queue.pop();
         }
-        // Reuse the logic from handle_robot_command for each command
         std::string dummy;
         if (job.command == "move_to_board") {
             move_robot(move_client, move_srv, 0.40, -0.10, 0.35, 1.5708, -1.5708, 0.0, 0.05, 0.0, 10.0, "Moving to safe height...", dummy);
@@ -98,20 +111,29 @@ void commandProcessor(ros::NodeHandle& nh) {
         } else if (job.command == "move_home") {
             move_robot(move_client, move_srv, 0.307, 0.0, 0.490, 0.0, 0.0, 0.0, 0.10, 0.0, 10.0, "Returning to initial position...", dummy);
         } else if (job.command == "pick_and_place") {
-            // 1. Move above pieces fixed pick position
-            move_robot(move_client, move_srv, 0.68, 0.028, 0.072, 1.5708, 0.0, 0.0, 0.04, 0.0, 10.0, "Moving above pieces to fixed pick position...", dummy);
+            // Parameters
+            double x_pick_base = 0.68;
+            double y_pick = 0.028;
+            double z_pick = 0.072;
+            double x_pick = x_pick_base + job.chip_index * 0.035;
+            double y_place_base = 0.26;
+            double x_place = 0.342;
+            double y_place = y_place_base + job.column_index * 0.035;
+            double z_place = 0.330;
+            // 1. Move above the selected chip
+            move_robot(move_client, move_srv, x_pick, y_pick, z_pick, 1.5708, 0.0, 0.0, 0.04, 0.0, 10.0, "Moving above selected chip...", dummy);
             ros::Duration(1.0).sleep();
             // 2. Clamp the piece
             gripper_action(gripper_client, gripper_srv, "clamp", 0.0, 0.001, 0.0, "Clamping the block...", dummy);
             ros::Duration(1.0).sleep();
             // 3. Move up along z axis
-            move_robot(move_client, move_srv, 0.68, 0.028, 0.15, 1.5708, 0.0, 0.0, 0.05, 0.0, 10.0, "Move up along z-axis", dummy);
+            move_robot(move_client, move_srv, x_pick, y_pick, 0.15, 1.5708, 0.0, 0.0, 0.05, 0.0, 10.0, "Move up along z-axis", dummy);
             ros::Duration(2.0).sleep();
             // 4. Move back to initial/home pose
             move_robot(move_client, move_srv, 0.307, 0.0, 0.490, 0.0, 0.0, 0.0, 0.10, 0.0, 10.0, "Returning to initial position...", dummy);
             ros::Duration(2.0).sleep();
-            // 5. Move above the place location
-            move_robot(move_client, move_srv, 0.342, 0.26, 0.330, 0.0, 0.0, 0.0, 0.10, 0.0, 10.0, "Moving above the place location...", dummy);
+            // 5. Move above the selected place location
+            move_robot(move_client, move_srv, x_place, y_place, z_place, 0.0, 0.0, 0.0, 0.10, 0.0, 10.0, "Moving above the place location...", dummy);
             ros::Duration(2.0).sleep();
             // 6. Release the piece
             gripper_action(gripper_client, gripper_srv, "release", 0.08, 0.0, 0.08, "Releasing the block...", dummy);
@@ -122,9 +144,10 @@ void commandProcessor(ros::NodeHandle& nh) {
 
 // New topic callback to enqueue commands
 void commandQueueCallback(const connect4::RobotCommand::ConstPtr& msg) {
+    RobotCommandJob job = parseCommand(msg->command);
     {
         std::lock_guard<std::mutex> lock(queue_mutex);
-        command_queue.push(RobotCommandJob{msg->command});
+        command_queue.push(job);
     }
     queue_cv.notify_one();
 }
