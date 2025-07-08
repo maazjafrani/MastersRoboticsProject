@@ -51,6 +51,8 @@ void cheatCallback(const std_msgs::Bool::ConstPtr& msg) {
         winner = robot_is_player1 ? Winner::Player1 : Winner::Player2;  // Robot wins if human cheats
         ROS_WARN("Cheating detected! Robot wins.");
         ros::shutdown(); // End the game and stop the node
+    } else {
+        ROS_INFO("Cheat callback received: no cheating detected.");
     }
 }
 
@@ -63,7 +65,12 @@ void updateBoardFromMsg(const std_msgs::Int32MultiArray::ConstPtr& msg) {
     for (int i = 0; i < 6; ++i)
         for (int j = 0; j < 7; ++j)
             board[i][j] = msg->data[i * 7 + j];
-    ROS_INFO("Board updated.");
+    ROS_INFO("Board updated. New board:");
+    for (const auto& row : board) {
+        std::string line;
+        for (int cell : row) line += std::to_string(cell) + " ";
+        ROS_INFO("%s", line.c_str());
+    }
 }
 
 // Helper: Update board from a flattened 42-element array
@@ -75,12 +82,18 @@ void setBoardFromArray(const std::vector<int32_t>& arr) {
     for (int i = 0; i < 6; ++i)
         for (int j = 0; j < 7; ++j)
             board[i][j] = arr[i * 7 + j];
-    ROS_INFO("Board updated from array.");
+    ROS_INFO("Board updated from array. New board:");
+    for (const auto& row : board) {
+        std::string line;
+        for (int cell : row) line += std::to_string(cell) + " ";
+        ROS_INFO("%s", line.c_str());
+    }
 }
 
 void boardStateRobotCallback(const std_msgs::Int32MultiArray::ConstPtr& msg) {
     ROS_INFO("Received board state from robot.");
     setBoardFromArray(msg->data);
+    ROS_INFO("Switching turn to opponent (component's turn)");
     // After robot moves, it's the component's turn
     current_turn = robot_is_player1 ? Turn::Player2 : Turn::Player1;
 }
@@ -88,6 +101,7 @@ void boardStateRobotCallback(const std_msgs::Int32MultiArray::ConstPtr& msg) {
 void boardStateOpponentCallback(const std_msgs::Int32MultiArray::ConstPtr& msg) {
     ROS_INFO("Received board state from opponent.");
     setBoardFromArray(msg->data);
+    ROS_INFO("Switching turn to robot");
     // After opponent moves, it's the robot's turn
     current_turn = robot_is_player1 ? Turn::Player1 : Turn::Player2;
 }
@@ -104,6 +118,7 @@ void publishGameState(ros::Publisher& pub) {
     state.winner = winnerToString(winner);
     state.robot_player = robot_player;
     pub.publish(state);
+    ROS_INFO("Published game state: turn=%s, status=%s, winner=%s", state.current_turn.c_str(), state.status.c_str(), state.winner.c_str());
 }
 
 int main(int argc, char** argv) {
@@ -119,6 +134,7 @@ int main(int argc, char** argv) {
     robot_blockers_used = 0;
     game_status = "playing";
     winner = Winner::None;
+    ROS_INFO("Parameters loaded: blockers_per_player=%d, robot_is_player1=%d, robot_player=%s", blockers_per_player, robot_is_player1, robot_player.c_str());
 
     ros::Subscriber cheat_sub = nh.subscribe("cheating_detected", 1, cheatCallback);
     ros::Subscriber board_state_robot_sub = nh.subscribe("board_state/robot", 1, boardStateRobotCallback);
@@ -135,15 +151,19 @@ int main(int argc, char** argv) {
         publishGameState(state_pub);
         // Publish to the correct turn topic if the turn has changed
         if (current_turn != last_turn) {
+            ROS_INFO("Turn changed: %s -> %s", turnToString(last_turn).c_str(), turnToString(current_turn).c_str());
             // Send move_home command to robot_command_node queue
             connect4::RobotCommand cmd_msg;
             cmd_msg.command = "move_home";
             cmd_pub.publish(cmd_msg);
+            ROS_INFO("Published move_home command to robot_command_queue");
 
             std_msgs::Empty msg;
             if ((robot_is_player1 && current_turn == Turn::Player1) || (!robot_is_player1 && current_turn == Turn::Player2)) {
+                ROS_INFO("Publishing robot_turn signal");
                 robot_turn_pub.publish(msg);
             } else {
+                ROS_INFO("Publishing opponent_turn signal");
                 opponent_turn_pub.publish(msg);
             }
             last_turn = current_turn;
