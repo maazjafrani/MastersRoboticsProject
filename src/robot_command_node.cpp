@@ -13,13 +13,15 @@
 #include <thread>
 #include <condition_variable>
 #include <sstream>
+#include <ros/package.h>
 
 std::atomic<bool> image_saved(false);
 
 void imageCallback(const sensor_msgs::ImageConstPtr& msg) {
     try {
         cv_bridge::CvImagePtr cv_ptr = cv_bridge::toCvCopy(msg, sensor_msgs::image_encodings::BGR8);
-        cv::imwrite("/tmp/robot_board_image.png", cv_ptr->image);
+        std::string save_path = ros::package::getPath("connect4") + "/src/pics/robot_board_image.png";
+        cv::imwrite(save_path, cv_ptr->image);
         image_saved = true;
         ROS_INFO("Image saved to /tmp/robot_board_image.png");
     } catch (cv_bridge::Exception& e) {

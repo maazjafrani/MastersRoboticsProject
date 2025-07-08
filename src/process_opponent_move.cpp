@@ -11,6 +11,8 @@
 #include <atomic>
 #include <string>
 #include <vector>
+#include <ros/package.h>
+#include <connect4/SendRobotCommand.h>
 
 // Board encoding: 'E' = empty, 'B' = blue chip, 'R' = player1 (Red), 'Y' = player2 (Yellow)
 // NOTE: 'R' is for player1, 'Y' is for player2
