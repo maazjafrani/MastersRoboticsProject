@@ -74,6 +74,7 @@ RobotCommandJob parseCommand(const std::string& cmd_str) {
     if (job.command == "pick_and_place") {
         iss >> job.chip_index >> job.column_index;
     }
+    ROS_INFO("[RobotCommandNode] parseCommand: raw='%s' parsed command='%s' chip_index=%d column_index=%d", cmd_str.c_str(), job.command.c_str(), job.chip_index, job.column_index);
     return job;
 }
 
@@ -98,19 +99,26 @@ void commandProcessor(ros::NodeHandle& nh) {
         }
         std::string dummy;
         if (job.command == "move_to_board") {
+            ROS_INFO("[RobotCommandNode] Received command: move_to_board");
             move_robot(move_client, move_srv, 0.40, -0.10, 0.35, 1.5708, -1.5708, 0.0, 0.05, 0.0, 10.0, "Moving to safe height...", dummy);
             ros::Duration(1.0).sleep();
             move_robot(move_client, move_srv, 0.40, -0.10, 0.15, 1.5708, -1.5708, 0.0, 0.05, 0.0, 10.0, "Moving down to checkerboard pose...", dummy);
             ros::Duration(1.0).sleep();
+            ROS_INFO("[RobotCommandNode] Finished move_to_board command");
         } else if (job.command == "capture_image") {
+            ROS_INFO("[RobotCommandNode] Received command: capture_image");
             image_saved = false;
             image_transport::ImageTransport it(nh);
             image_transport::Subscriber sub = it.subscribe("/camera/color/image_raw", 1, imageCallback);
             while (ros::ok() && !image_saved) { ros::spinOnce(); ros::Duration(0.1).sleep(); }
             ros::Duration(1.0).sleep();
+            ROS_INFO("[RobotCommandNode] Finished capture_image command");
         } else if (job.command == "move_home") {
+            ROS_INFO("[RobotCommandNode] Received command: move_home");
             move_robot(move_client, move_srv, 0.307, 0.0, 0.490, 0.0, 0.0, 0.0, 0.10, 0.0, 10.0, "Returning to initial position...", dummy);
+            ROS_INFO("[RobotCommandNode] Finished move_home command");
         } else if (job.command == "pick_and_place") {
+            ROS_INFO("[RobotCommandNode] Received command: pick_and_place (chip_index=%d, column_index=%d)", job.chip_index, job.column_index);
             // Parameters
             double x_pick_base = 0.68;
             double y_pick = 0.028;
@@ -120,45 +128,52 @@ void commandProcessor(ros::NodeHandle& nh) {
             double x_place = 0.342;
             double y_place = y_place_base + job.column_index * 0.035;
             double z_place = 0.330;
-            // 1. Move above the selected chip
+            ROS_INFO("[RobotCommandNode] Moving above selected chip at (x=%.3f, y=%.3f, z=%.3f)", x_pick, y_pick, z_pick);
             move_robot(move_client, move_srv, x_pick, y_pick, z_pick, 1.5708, 0.0, 0.0, 0.04, 0.0, 10.0, "Moving above selected chip...", dummy);
             ros::Duration(1.0).sleep();
-            // 2. Clamp the piece
+            ROS_INFO("[RobotCommandNode] Clamping the block");
             gripper_action(gripper_client, gripper_srv, "clamp", 0.0, 0.001, 0.0, "Clamping the block...", dummy);
             ros::Duration(1.0).sleep();
-            // 3. Move up along z axis
+            ROS_INFO("[RobotCommandNode] Moving up along z-axis");
             move_robot(move_client, move_srv, x_pick, y_pick, 0.15, 1.5708, 0.0, 0.0, 0.05, 0.0, 10.0, "Move up along z-axis", dummy);
             ros::Duration(2.0).sleep();
-            // 4. Move back to initial/home pose
+            ROS_INFO("[RobotCommandNode] Returning to initial position");
             move_robot(move_client, move_srv, 0.307, 0.0, 0.490, 0.0, 0.0, 0.0, 0.10, 0.0, 10.0, "Returning to initial position...", dummy);
             ros::Duration(2.0).sleep();
-            // 5. Move above the selected place location
+            ROS_INFO("[RobotCommandNode] Moving above the place location at (x=%.3f, y=%.3f, z=%.3f)", x_place, y_place, z_place);
             move_robot(move_client, move_srv, x_place, y_place, z_place, 0.0, 0.0, 0.0, 0.10, 0.0, 10.0, "Moving above the place location...", dummy);
             ros::Duration(2.0).sleep();
-            // 6. Release the piece
+            ROS_INFO("[RobotCommandNode] Releasing the block");
             gripper_action(gripper_client, gripper_srv, "release", 0.08, 0.0, 0.08, "Releasing the block...", dummy);
             ros::Duration(1.0).sleep();
+            ROS_INFO("[RobotCommandNode] Finished pick_and_place command");
         }
     }
 }
 
 // New topic callback to enqueue commands
 void commandQueueCallback(const connect4::RobotCommand::ConstPtr& msg) {
+    ROS_INFO("[RobotCommandNode] Received message on robot_command_queue: '%s'", msg->command.c_str());
     RobotCommandJob job = parseCommand(msg->command);
+    ROS_INFO("[RobotCommandNode] Parsed command: '%s' (chip_index=%d, column_index=%d)", job.command.c_str(), job.chip_index, job.column_index);
     {
         std::lock_guard<std::mutex> lock(queue_mutex);
         command_queue.push(job);
+        ROS_INFO("[RobotCommandNode] Command enqueued. Queue size is now %lu", command_queue.size());
     }
     queue_cv.notify_one();
+    ROS_INFO("[RobotCommandNode] Notified command processor thread.");
 }
 
 int main(int argc, char **argv) {
     ros::init(argc, argv, "robot_command_node");
+    ros::Time::init();
+    ros::Duration(2.0).sleep();
     ros::NodeHandle nh;
     // Start the command processor thread
     std::thread processor(commandProcessor, std::ref(nh));
     // Subscribe to a topic for commands
-    ros::Subscriber cmd_sub = nh.subscribe("robot_command_queue", 10, commandQueueCallback);
+    ros::Subscriber cmd_sub = nh.subscribe("/robot_command_queue", 10, commandQueueCallback);
     ROS_INFO("Robot command queue node is ready.");
     ros::spin();
     // Shutdown

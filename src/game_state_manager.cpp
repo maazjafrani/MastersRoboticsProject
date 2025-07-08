@@ -2,6 +2,7 @@
 #include <std_msgs/Int32MultiArray.h>
 #include <std_msgs/Bool.h>
 #include <std_msgs/Empty.h>
+#include <std_msgs/String.h>
 #include <connect4/GameState.h>
 #include <vector>
 #include <string>
@@ -45,12 +46,12 @@ std::vector<int32_t> flattenBoard(const std::vector<std::vector<int>>& board) {
 
 // ===== Callbacks =====
 
-void cheatCallback(const std_msgs::Bool::ConstPtr& msg) {
-    if (msg->data) {
+void cheatCallback(const std_msgs::String::ConstPtr& msg) {
+    if (msg->data != "No cheating detected") {
         game_status = "cheating";
-        winner = robot_is_player1 ? Winner::Player1 : Winner::Player2;  // Robot wins if human cheats
-        ROS_WARN("Cheating detected! Robot wins.");
-        ros::shutdown(); // End the game and stop the node
+        winner = robot_is_player1 ? Winner::Player1 : Winner::Player2;
+        ROS_WARN_STREAM("Cheating detected! Reason: " << msg->data << ". Robot wins.");
+        ros::shutdown();
     } else {
         ROS_INFO("Cheat callback received: no cheating detected.");
     }
@@ -123,6 +124,8 @@ void publishGameState(ros::Publisher& pub) {
 
 int main(int argc, char** argv) {
     ros::init(argc, argv, "game_state_manager");
+    ros::Time::init();
+    ros::Duration(2.0).sleep();
     ROS_INFO("Game State Manager Node Started");
     ros::NodeHandle nh;
 
@@ -143,10 +146,11 @@ int main(int argc, char** argv) {
     ros::Publisher state_pub = nh.advertise<connect4::GameState>("game_state", 1);
     ros::Publisher robot_turn_pub = nh.advertise<std_msgs::Empty>("robot_turn", 1);
     ros::Publisher opponent_turn_pub = nh.advertise<std_msgs::Empty>("opponent_turn", 1);
-    ros::Publisher cmd_pub = nh.advertise<connect4::RobotCommand>("robot_command_queue", 10);
+    ros::Publisher cmd_pub = nh.advertise<connect4::RobotCommand>("/robot_command_queue", 10);
 
     Turn last_turn = Turn::Player2; // Start with Player2 to ensure first turn is published correctly
     ros::Rate rate(10);
+
     while (ros::ok()) {
         publishGameState(state_pub);
         // Publish to the correct turn topic if the turn has changed
@@ -155,7 +159,21 @@ int main(int argc, char** argv) {
             // Send move_home command to robot_command_node queue
             connect4::RobotCommand cmd_msg;
             cmd_msg.command = "move_home";
-            cmd_pub.publish(cmd_msg);
+            // ROS_INFO("Publishing move_home command to robot_command_queue (subscribers: %d)", 
+            // cmd_pub.getNumSubscribers());
+            // if (cmd_pub.getNumSubscribers() == 0) {
+            //     ROS_WARN("No subscribers to robot_command_queue! Message won't be received.");
+            // }
+            
+
+            ros::Rate wait_rate(10);
+while (cmd_pub.getNumSubscribers() == 0 && ros::ok()) {
+    ROS_WARN_THROTTLE(5, "Waiting for subscriber to robot_command_queue...");
+    ros::spinOnce();
+    wait_rate.sleep();
+}
+
+cmd_pub.publish(cmd_msg);
             ROS_INFO("Published move_home command to robot_command_queue");
 
             std_msgs::Empty msg;
