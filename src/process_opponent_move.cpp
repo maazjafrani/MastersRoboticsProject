@@ -1,9 +1,14 @@
 #include <ros/ros.h>
 #include <connect4/GameState.h>
+#include <connect4/RobotCommand.h>
 #include <std_msgs/Int32MultiArray.h>
 #include <sensor_msgs/Image.h>
 #include <std_msgs/Empty.h>
 #include <std_msgs/String.h>
+#include <std_msgs/Header.h>
+#include <cv_bridge/cv_bridge.h>
+#include <opencv2/highgui/highgui.hpp>
+#include <atomic>
 #include <string>
 #include <vector>
 
@@ -13,13 +18,14 @@
 class ProcessOpponentMove {
 public:
     ProcessOpponentMove(ros::NodeHandle& nh)
-        : nh_(nh), received_new_board(false), blockers_per_player_(2) {
+        : nh_(nh), received_new_board(false), blockers_per_player_(2), board_detection_received_(false) {
         opponent_turn_sub_ = nh_.subscribe("opponent_turn", 1, &ProcessOpponentMove::opponentTurnCallback, this);
         game_state_sub_ = nh_.subscribe("game_state", 1, &ProcessOpponentMove::gameStateCallback, this);
         current_board_sub_ = nh_.subscribe("current_board", 1, &ProcessOpponentMove::currentBoardCallback, this);
+        board_detection_sub_ = nh_.subscribe("detected_board_state", 1, &ProcessOpponentMove::boardDetectionCallback, this);
         
-        board_img_pub_ = nh_.advertise<sensor_msgs::Image>("board_img", 1);
-        move_robot_pub_ = nh_.advertise<std_msgs::Empty>("move_robot_to_camera", 1); // Dummy topic for robot movement
+        board_img_pub_ = nh_.advertise<sensor_msgs::Image>("board_image_for_detection", 1); // Changed topic name for detection
+        move_robot_pub_ = nh_.advertise<connect4::RobotCommand>("robot_command_queue", 10); // Real robot command topic
         cheating_pub_ = nh_.advertise<std_msgs::String>("cheating_detected", 1);
         board_matrix_pub_ = nh_.advertise<std_msgs::Int32MultiArray>("board_matrix", 1);
     }
@@ -29,6 +35,7 @@ private:
     ros::Subscriber opponent_turn_sub_;
     ros::Subscriber game_state_sub_;
     ros::Subscriber current_board_sub_;
+    ros::Subscriber board_detection_sub_;  // Subscriber for detected board state
     ros::Publisher board_img_pub_;
     ros::Publisher move_robot_pub_;
     ros::Publisher cheating_pub_;
@@ -37,6 +44,7 @@ private:
     // Board encoding: 0 = empty, 1 = player1 (Red), 2 = player2 (Yellow), 3 = blue chip
     std::vector<int32_t> new_board;
     bool received_new_board;
+    std::atomic<bool> board_detection_received_;  // Flag for detection completion
     std::string robot_player_;
     std::string current_turn_;
     int robot_blockers_used_ = 0;
@@ -58,6 +66,13 @@ private:
 
     void currentBoardCallback(const std_msgs::Int32MultiArray::ConstPtr& msg) {
         new_board = msg->data;
+        received_new_board = true;
+    }
+
+    void boardDetectionCallback(const std_msgs::Int32MultiArray::ConstPtr& msg) {
+        ROS_INFO("Received detected board state from image processing node");
+        new_board = msg->data;
+        board_detection_received_ = true;
         received_new_board = true;
     }
 
@@ -148,29 +163,57 @@ private:
         int wait_seconds = 0;
 
         // 1. Move robot to camera position
-            std_msgs::Empty move_msg;
-            move_robot_pub_.publish(move_msg);
-            ROS_INFO("Robot moved to camera position.");
+        connect4::RobotCommand move_msg;
+        move_msg.command = "move_to_board";
+        move_robot_pub_.publish(move_msg);
+        ROS_INFO("Sending robot to board position to capture image...");
 
         while (ros::ok()) {
-            // Wait for 10 seconds
-            // for (int i = 0; i < 5; ++i) {
-            //         ros::spinOnce();
-            //         wait_rate.sleep();
-            //     }
-
-            // 2. Take image and publish to board_img (simulate with empty image)
-            sensor_msgs::Image img;
-            board_img_pub_.publish(img);
-            ROS_INFO("Board image published for processing.");
-
-            // 3. Wait for current_board update
-            ROS_INFO("waiting for new board state...");
-            while (!received_new_board) {
-                ros::spinOnce();
-                wait_rate.sleep();
+            // 2. Command robot to capture image
+            connect4::RobotCommand capture_msg;
+            capture_msg.command = "capture_image";
+            move_robot_pub_.publish(capture_msg);
+            ROS_INFO("Requesting image capture...");
+            
+            // Wait to ensure the image is saved by robot_command_node
+            ros::Duration(2.0).sleep();
+            
+            // 3. Read the saved image file
+            cv::Mat board_img = cv::imread("/tmp/robot_board_image.png");
+            if (board_img.empty()) {
+                ROS_ERROR("Failed to read captured image from /tmp/robot_board_image.png");
+                continue;
             }
-            ROS_INFO("New board state received.");
+            
+            ROS_INFO("Successfully loaded the captured board image");
+            
+            // Reset the detection received flag
+            board_detection_received_ = false;
+            
+            // Publish the image for the detector node to process
+            sensor_msgs::ImagePtr img_msg = cv_bridge::CvImage(std_msgs::Header(), "bgr8", board_img).toImageMsg();
+            board_img_pub_.publish(img_msg);
+            ROS_INFO("Board image published to detector node");
+            
+            // Wait for the detector node to process the image and publish the board state
+            ros::Time start_time = ros::Time::now();
+            while (!board_detection_received_ && ros::ok()) {
+                ROS_INFO("Waiting for board detection result...");
+                ros::spinOnce();
+                if ((ros::Time::now() - start_time).toSec() > 5.0) {
+                    ROS_WARN("Timed out waiting for board detection");
+                    break;
+                }
+                ros::Duration(0.1).sleep();
+            }
+            
+            if (!board_detection_received_) {
+                ROS_ERROR("Failed to receive board detection result, retrying...");
+                continue;
+            }
+            
+            // At this point new_board has been updated by the boardDetectionCallback
+            ROS_INFO("Board state successfully detected from image");
 
             // 4. Compare new board with previous
             if (new_board != prev_board) {
@@ -188,7 +231,7 @@ private:
                 }
                 break;
             } else {
-                ROS_WARN("Board state unchanged. Waiting 10 seconds before retrying...");
+                ROS_WARN("Board state unchanged. Waiting 5 seconds before retrying...");
                 received_new_board = false;
                 for (int i = 0; i < 5; ++i) {
                     ros::spinOnce();

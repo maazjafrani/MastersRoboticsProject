@@ -14,6 +14,9 @@ find_package(catkin REQUIRED COMPONENTS
   franka_ros_example
 )
 
+## Find OpenCV
+find_package(OpenCV REQUIRED)
+
 ## Add message and service files
 add_message_files(
   FILES
@@ -40,6 +43,7 @@ catkin_package(
 ## Include directories
 include_directories(
   ${catkin_INCLUDE_DIRS}
+  ${OpenCV_INCLUDE_DIRS}
 )
 
 ## Declare executables and link libraries
@@ -57,6 +61,10 @@ add_dependencies(robot_command_node ${${PROJECT_NAME}_EXPORTED_TARGETS} ${catkin
 target_link_libraries(robot_command_node
   ${catkin_LIBRARIES}
 )
+
+add_executable(circle_board_detector_full src/circle_board_detector_full.cpp)
+add_dependencies(circle_board_detector_full ${${PROJECT_NAME}_EXPORTED_TARGETS} ${catkin_EXPORTED_TARGETS})
+target_link_libraries(circle_board_detector_full ${catkin_LIBRARIES} ${OpenCV_LIBRARIES})
 
 # If you have a library:
 # add_library(${PROJECT_NAME} src/${PROJECT_NAME}/connect4.cpp)

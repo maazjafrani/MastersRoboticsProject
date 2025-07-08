@@ -4,6 +4,10 @@
 #include <vector>
 #include <algorithm>
 #include <cmath>
+#include <ros/ros.h>
+#include <std_msgs/Int32MultiArray.h>
+#include <sensor_msgs/Image.h>
+#include <cv_bridge/cv_bridge.h>
 
 const int ROWS = 6;
 const int COLS = 7;
@@ -71,13 +75,9 @@ cv::Mat whiteBalanceGrayWorld(const cv::Mat& input) { //so that the white backgr
     return result;
 }
 
-int main(){ // here i have to subscribe to img
-    cv::Mat img = cv::imread("pics/robot_camera3.jpeg");
-    if(img.empty()){
-        std::cerr << "Fehler: Bild konnte nicht geladen werden.\n";
-        return 1;
-    }
-    img = whiteBalanceGrayWorld(img); // Weißabgleich anwenden
+void processBoardImage(const cv::Mat& img, ros::Publisher& board_pub) {
+    ROS_INFO("[circle_board_detector_full] Starting board detection...");
+    Chip state[ROWS][COLS] = {};
 
     // Blau-Maske
     cv::Mat hsv, blueMask;
@@ -88,10 +88,6 @@ int main(){ // here i have to subscribe to img
                      cv::getStructuringElement(cv::MORPH_RECT, {9, 9}));
     cv::morphologyEx(blueMask, blueMask, cv::MORPH_OPEN,
                      cv::getStructuringElement(cv::MORPH_RECT, {9, 9}));
-
-    // Zeige Blau-Maske
-    cv::imshow("Brettmaske (Blau)", blueMask);
-    cv::waitKey(0);
 
     std::vector<std::vector<cv::Point>> contours;
     cv::findContours(blueMask, contours, cv::RETR_EXTERNAL, cv::CHAIN_APPROX_SIMPLE);
@@ -162,18 +158,11 @@ int main(){ // here i have to subscribe to img
     //     img = board.clone();
     // }
 
-    // Zeige zugeschnittenes Brett
-    cv::imshow("Zugeschnittenes Brett", img);
-    cv::waitKey(0);
-
     // Vorbereitung für Kreiserkennung
     cv::Mat boardGray, boardBlur;
     cv::cvtColor(img, boardGray, cv::COLOR_BGR2GRAY);
     cv::equalizeHist(boardGray, boardGray);
     cv::GaussianBlur(boardGray, boardBlur, cv::Size(11,11), 3);
-
-    cv::imshow("Grau (equalized)", boardGray);
-    cv::waitKey(0);
 
     std::vector<cv::Vec3f> circles;
     cv::HoughCircles(boardBlur, circles, cv::HOUGH_GRADIENT,
@@ -198,9 +187,6 @@ int main(){ // here i have to subscribe to img
 
             cv::morphologyEx(bin, bin, cv::MORPH_OPEN,
                              cv::getStructuringElement(cv::MORPH_ELLIPSE, {5,5}));
-
-            cv::imshow("Adaptive "+label, bin);
-            cv::waitKey(0);
 
             std::vector<std::vector<cv::Point>> ct;
             cv::findContours(bin, ct, cv::RETR_EXTERNAL, cv::CHAIN_APPROX_SIMPLE);
@@ -245,24 +231,11 @@ int main(){ // here i have to subscribe to img
         std::cerr << "Es wurden " << circles.size() << " Kreise erkannt (sollten 42 sein).\n";
     }
 
-    cv::Mat vis;
-    cv::cvtColor(boardGray, vis, cv::COLOR_GRAY2BGR);
-    for (const auto& c : circles) {
-        cv::Point ctr(cvRound(c[0]), cvRound(c[1]));
-        int rad = cvRound(c[2]);
-        cv::circle(vis, ctr, rad, cv::Scalar(0,255,0), 2);
-    }
-    cv::namedWindow("Detected Circles in ROI", cv::WINDOW_NORMAL);
-    cv::resizeWindow("Detected Circles in ROI", 1000, 800);
-    cv::imshow("Detected Circles in ROI", vis);
-    cv::waitKey(0);
-
     std::sort(circles.begin(), circles.end(),
               [](const cv::Vec3f& a, const cv::Vec3f& b){
                   return a[1] < b[1];
               });
 
-    Chip state[ROWS][COLS] = {};
     for (int r = 0; r < ROWS; ++r) {
         std::vector<cv::Vec3f> row(circles.begin() + r * COLS, circles.begin() + (r + 1) * COLS);
         std::sort(row.begin(), row.end(), [](const cv::Vec3f& a, const cv::Vec3f& b) {
@@ -280,19 +253,40 @@ int main(){ // here i have to subscribe to img
         }
     }
 
-    std::cout << "Board state:\n";
-    std::ofstream fo("board.txt");
-    for(int r=0;r<ROWS;++r){
-        for(int c=0;c<COLS;++c){
-            std::cout<<chipToString(state[r][c])<<" ";
-            fo<<int(state[r][c])<<" ";
-        }
-        std::cout<<"\n"; fo<<"\n";
+    // After drawing detected circles and annotating the image:
+    std::string save_path = "/tmp/board_detected_circles.jpg";
+    if (cv::imwrite(save_path, img)) {
+        ROS_INFO("[circle_board_detector_full] Saved annotated board image to %s", save_path.c_str());
+    } else {
+        ROS_WARN("[circle_board_detector_full] Failed to save annotated board image to %s", save_path.c_str());
     }
-    fo.close();
 
-    cv::imwrite("output_grid_scan.jpg", img);
-    cv::imshow("Annotated Final Board", img);
-    cv::waitKey(0);
+    ROS_INFO("[circle_board_detector_full] Board detection finished. Publishing result...");
+    std_msgs::Int32MultiArray board_msg;
+    board_msg.data.resize(ROWS * COLS);
+    for(int r=0;r<ROWS;++r)
+        for(int c=0;c<COLS;++c)
+            board_msg.data[r*COLS + c] = int(state[r][c]);
+    board_pub.publish(board_msg);
+    ROS_INFO("[circle_board_detector_full] Published detected board state.");
+}
+
+void imageCallback(const sensor_msgs::ImageConstPtr& msg, ros::Publisher* board_pub) {
+    ROS_INFO("[circle_board_detector_full] Received image for board detection.");
+    try {
+        cv::Mat img = cv_bridge::toCvShare(msg, "bgr8")->image.clone();
+        processBoardImage(img, *board_pub);
+    } catch (cv_bridge::Exception& e) {
+        ROS_ERROR("[circle_board_detector_full] cv_bridge exception: %s", e.what());
+    }
+}
+
+int main(int argc, char** argv) {
+    ros::init(argc, argv, "circle_board_detector_full");
+    ros::NodeHandle nh;
+    ros::Publisher board_pub = nh.advertise<std_msgs::Int32MultiArray>("detected_board_state", 1);
+    ros::Subscriber img_sub = nh.subscribe<sensor_msgs::Image>("board_image_for_detection", 1, boost::bind(imageCallback, _1, &board_pub));
+    ROS_INFO("[circle_board_detector_full] Node started. Waiting for images...");
+    ros::spin();
     return 0;
 }
