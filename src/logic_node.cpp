@@ -6,6 +6,8 @@
 #include <vector>
 #include <string>
 #include <fstream>
+#include <connect4/RobotCommand.h>
+#include <connect4/SendRobotCommand.h>
 
 const int ROWS = 6;
 const int COLS = 7;
@@ -95,6 +97,7 @@ int main(int argc, char** argv) {
     ros::Subscriber robot_turn_sub = nh.subscribe("robot_turn", 1, robotTurnCallback);
 
     ros::Publisher board_pub = nh.advertise<std_msgs::Int32MultiArray>("board_state/robot", 1);
+    ros::ServiceClient robot_cmd_client = nh.serviceClient<connect4::SendRobotCommand>("send_robot_command");
 
     game.setSearchDepth(5);
 
@@ -111,13 +114,21 @@ int main(int argc, char** argv) {
             if (bestMove != -1) {
                 int row = game.insertPiece(bestMove, robot_piece);
                 if (row != -1) {
-                    int piece_val = (robot_piece == Piece::RED) ? 1 : 2;
-                    board[row][bestMove] = piece_val;
-                    printBoardConsole();
-                    std_msgs::Int32MultiArray board_msg;
-                    board_msg.data = flattenBoard(board);
-                    board_pub.publish(board_msg);
-                    ROS_INFO("Robot played column %d, published new board.", bestMove);
+                    // Send pick_and_place command via service and wait for completion
+                    connect4::SendRobotCommand srv;
+                    srv.request.command = "pick_and_place 1 " + std::to_string(bestMove);
+                    if (robot_cmd_client.call(srv) && srv.response.success) {
+                        ROS_INFO("Robot pick_and_place succeeded: %s", srv.response.message.c_str());
+                        int piece_val = (robot_piece == Piece::RED) ? 1 : 2;
+                        board[row][bestMove] = piece_val;
+                        printBoardConsole();
+                        std_msgs::Int32MultiArray board_msg;
+                        board_msg.data = flattenBoard(board);
+                        board_pub.publish(board_msg);
+                        ROS_INFO("Robot played column %d, published new board.", bestMove);
+                    } else {
+                        ROS_WARN("Robot pick_and_place failed: %s", srv.response.message.c_str());
+                    }
                 } else {
                     ROS_WARN("Could not insert piece in selected column %d.", bestMove);
                 }
