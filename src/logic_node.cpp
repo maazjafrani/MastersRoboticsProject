@@ -18,7 +18,7 @@ int blockers_per_player = 2;
 bool received_turn_signal = false;
 
 ConnectFourGame game(ROWS, COLS);
-ConnectFourGame::Piece robot_piece = ConnectFourGame::Piece::EMPTY;
+Piece robot_piece = Piece::EMPTY;
 
 // Helper: flatten board for publishing
 std::vector<int32_t> flattenBoard(const std::vector<std::vector<int>>& board) {
@@ -30,7 +30,10 @@ std::vector<int32_t> flattenBoard(const std::vector<std::vector<int>>& board) {
 
 // Convert flat array to 2D board matrix (int)
 void setBoardFromArray(const std::vector<int32_t>& arr) {
-    if (arr.size() != ROWS * COLS) return;
+    if (arr.size() != ROWS * COLS) {
+        ROS_WARN("Received board array of incorrect size: %zu", arr.size());
+        return;
+    }
     for (int i = 0; i < ROWS; ++i)
         for (int j = 0; j < COLS; ++j)
             board[i][j] = arr[i * COLS + j];
@@ -39,6 +42,7 @@ void setBoardFromArray(const std::vector<int32_t>& arr) {
 
 // Callback for receiving full game state from game_state_manager
 void gameStateCallback(const connect4::GameState::ConstPtr& msg) {
+    ROS_INFO("Received new game state. Current turn: %s, Robot player: %s", msg->current_turn.c_str(), msg->robot_player.c_str());
     current_turn = msg->current_turn;
     robot_player = msg->robot_player;
     robot_blockers_used = msg->robot_blockers_used;
@@ -47,26 +51,28 @@ void gameStateCallback(const connect4::GameState::ConstPtr& msg) {
 
     // Set robot_piece according to robot_player string
     if (robot_player == "player1")
-        robot_piece = ConnectFourGame::Piece::RED;
+        robot_piece = Piece::RED;
     else
-        robot_piece = ConnectFourGame::Piece::YELLOW;
+        robot_piece = Piece::YELLOW;
 
     // Update ConnectFourGame board
-    std::vector<std::vector<ConnectFourGame::Piece>> new_board(ROWS, std::vector<ConnectFourGame::Piece>(COLS, ConnectFourGame::Piece::EMPTY));
+    std::vector<std::vector<Piece>> new_board(ROWS, std::vector<Piece>(COLS, Piece::EMPTY));
     for (int r = 0; r < ROWS; ++r) {
         for (int c = 0; c < COLS; ++c) {
             switch (board[r][c]) {
-                case 1: new_board[r][c] = ConnectFourGame::Piece::RED; break;
-                case 2: new_board[r][c] = ConnectFourGame::Piece::YELLOW; break;
-                case 3: new_board[r][c] = ConnectFourGame::Piece::BLOCKER; break;
-                default: new_board[r][c] = ConnectFourGame::Piece::EMPTY; break;
+                case 1: new_board[r][c] = Piece::RED; break;
+                case 2: new_board[r][c] = Piece::YELLOW; break;
+                case 3: new_board[r][c] = Piece::BLOCKER; break;
+                default: new_board[r][c] = Piece::EMPTY; break;
             }
         }
     }
     game.setBoard(new_board);
+    ROS_INFO("Game board and robot piece updated.");
 }
 
 void robotTurnCallback(const std_msgs::Empty::ConstPtr&) {
+    ROS_INFO("Received robot_turn signal. It is now the robot's turn.");
     received_turn_signal = true;
 }
 
@@ -98,27 +104,22 @@ int main(int argc, char** argv) {
         ros::spinOnce();
 
         if (received_turn_signal && ((robot_player == "player1" && current_turn == "Player1") || (robot_player == "player2" && current_turn == "Player2"))) {
+            ROS_INFO("Robot's turn to move. Running minimax...");
             int bestMove = -1;
             int eval = game.minimax(5, -1000000, 1000000, true, robot_piece, bestMove);
-
+            ROS_INFO("Minimax evaluation: %d, Best column: %d", eval, bestMove);
             if (bestMove != -1) {
                 int row = game.insertPiece(bestMove, robot_piece);
-
                 if (row != -1) {
-                    // Update local board matrix accordingly
-                    int piece_val = (robot_piece == ConnectFourGame::Piece::RED) ? 1 : 2;
+                    int piece_val = (robot_piece == Piece::RED) ? 1 : 2;
                     board[row][bestMove] = piece_val;
-
                     printBoardConsole();
-
-                    // Publish the new board state
                     std_msgs::Int32MultiArray board_msg;
                     board_msg.data = flattenBoard(board);
                     board_pub.publish(board_msg);
-
                     ROS_INFO("Robot played column %d, published new board.", bestMove);
                 } else {
-                    ROS_WARN("Could not insert piece in selected column.");
+                    ROS_WARN("Could not insert piece in selected column %d.", bestMove);
                 }
             } else {
                 ROS_WARN("No valid moves found by minimax.");

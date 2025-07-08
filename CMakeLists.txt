@@ -66,6 +66,13 @@ add_executable(circle_board_detector_full src/circle_board_detector_full.cpp)
 add_dependencies(circle_board_detector_full ${${PROJECT_NAME}_EXPORTED_TARGETS} ${catkin_EXPORTED_TARGETS})
 target_link_libraries(circle_board_detector_full ${catkin_LIBRARIES} ${OpenCV_LIBRARIES})
 
+add_library(connect_four_game src/connect_four_game.cpp)
+target_link_libraries(connect_four_game ${catkin_LIBRARIES})
+
+add_executable(logic_node src/logic_node.cpp)
+target_link_libraries(logic_node connect_four_game ${catkin_LIBRARIES})
+add_dependencies(logic_node ${${PROJECT_NAME}_EXPORTED_TARGETS} ${catkin_EXPORTED_TARGETS})
+
 # If you have a library:
 # add_library(${PROJECT_NAME} src/${PROJECT_NAME}/connect4.cpp)
 # add_dependencies(${PROJECT_NAME} ${${PROJECT_NAME}_EXPORTED_TARGETS} ${catkin_EXPORTED_TARGETS})

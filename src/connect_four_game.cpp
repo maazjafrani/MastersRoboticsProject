@@ -66,7 +66,7 @@ bool ConnectFourGame::isWinningSequence(int r_start, int c_start, int dr, int dc
     return true;
 }
 
-bool ConnectFourGame::checkWin(Piece piece) {
+bool ConnectFourGame::checkWin(Piece piece) const {
     const int win_length = 4;
     // Horizontal
     for (int r = 0; r < rows_; ++r) {
