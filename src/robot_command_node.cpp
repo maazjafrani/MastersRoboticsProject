@@ -102,9 +102,9 @@ void commandProcessor(ros::NodeHandle& nh) {
         std::string dummy;
         if (job.command == "move_to_board") {
             ROS_INFO("[RobotCommandNode] Received command: move_to_board");
-            move_robot(move_client, move_srv, 0.40, -0.10, 0.35, 1.5708, -1.5708, 0.0, 0.05, 0.0, 10.0, "Moving to safe height...", dummy);
+            move_robot(move_client, move_srv, 0.40, 0.0, 0.35, 1.5708, -1.5708, 0.0, 0.05, 0.0, 10.0, "Moving to safe height...", dummy);
             ros::Duration(1.0).sleep();
-            move_robot(move_client, move_srv, 0.40, -0.10, 0.15, 1.5708, -1.5708, 0.0, 0.05, 0.0, 10.0, "Moving down to checkerboard pose...", dummy);
+            move_robot(move_client, move_srv, 0.40, 0.0, 0.13, 1.5708, -1.5708, 0.0, 0.05, 0.0, 10.0, "Moving down to checkerboard pose...", dummy);
             ros::Duration(1.0).sleep();
             ROS_INFO("[RobotCommandNode] Finished move_to_board command");
         } else if (job.command == "capture_image") {

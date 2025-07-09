@@ -152,7 +152,6 @@ int main(int argc, char** argv) {
     ros::Rate rate(10);
 
     while (ros::ok()) {
-        publishGameState(state_pub);
         // Publish to the correct turn topic if the turn has changed
         if (current_turn != last_turn) {
             ROS_INFO("Turn changed: %s -> %s", turnToString(last_turn).c_str(), turnToString(current_turn).c_str());
@@ -167,13 +166,13 @@ int main(int argc, char** argv) {
             
 
             ros::Rate wait_rate(10);
-while (cmd_pub.getNumSubscribers() == 0 && ros::ok()) {
-    ROS_WARN_THROTTLE(5, "Waiting for subscriber to robot_command_queue...");
-    ros::spinOnce();
-    wait_rate.sleep();
-}
+            while (cmd_pub.getNumSubscribers() == 0 && ros::ok()) {
+                ROS_WARN_THROTTLE(5, "Waiting for subscriber to robot_command_queue...");
+                ros::spinOnce();
+                wait_rate.sleep();
+            }
 
-cmd_pub.publish(cmd_msg);
+            cmd_pub.publish(cmd_msg);
             ROS_INFO("Published move_home command to robot_command_queue");
 
             std_msgs::Empty msg;
@@ -184,6 +183,9 @@ cmd_pub.publish(cmd_msg);
                 ROS_INFO("Publishing opponent_turn signal");
                 opponent_turn_pub.publish(msg);
             }
+
+            publishGameState(state_pub);
+            
             last_turn = current_turn;
         }
         ros::spinOnce();

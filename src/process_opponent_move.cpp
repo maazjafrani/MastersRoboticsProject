@@ -13,6 +13,8 @@
 #include <vector>
 #include <ros/package.h>
 #include <connect4/SendRobotCommand.h>
+#include <franka_ros_example/frankX_move.h>
+#include <franka_ros_example/frankX_gripper.h>
 
 // Board encoding: 'E' = empty, 'B' = blue chip, 'R' = player1 (Red), 'Y' = player2 (Yellow)
 // NOTE: 'R' is for player1, 'Y' is for player2
@@ -124,7 +126,7 @@ private:
         auto before_counts = count_pieces(board_before);
         auto after_counts = count_pieces(board_after);
         int diff_chip = after_counts[2] - before_counts[2]; // human chips
-        int diff_blocker = after_counts[3] - before_counts[3]; // blockers
+        int diff_blocker = after_counts[3] - before_counts[3]; // blockers  
         // 1. Check valid move combinations
         bool valid_move = 
             (diff_chip == 1 && diff_blocker == 0) ||
@@ -178,10 +180,11 @@ private:
             ROS_INFO("Requesting image capture...");
             
             // Wait to ensure the image is saved by robot_command_node
-            ros::Duration(2.0).sleep();
+            ros::Duration(15.0).sleep();
             
             // 3. Read the saved image file
-            cv::Mat board_img = cv::imread("/tmp/robot_board_image.png");
+            std::string save_path = ros::package::getPath("connect4") + "/src/pics/robot_board_image.png";
+            cv::Mat board_img = cv::imread(save_path);
             if (board_img.empty()) {
                 ROS_ERROR("Failed to read captured image from /tmp/robot_board_image.png");
                 continue;
@@ -216,6 +219,24 @@ private:
             
             // At this point new_board has been updated by the boardDetectionCallback
             ROS_INFO("Board state successfully detected from image");
+
+            ROS_INFO("Previous board state matrix:");
+            for (int r = 0; r < 6; ++r) {
+                std::string row_str;
+                for (int c = 0; c < 7; ++c) {
+                    row_str += std::to_string(prev_board[r * 7 + c]) + " ";
+                }
+                ROS_INFO("%s", row_str.c_str());
+            }
+
+            ROS_INFO("New board state matrix:");
+            for (int r = 0; r < 6; ++r) {
+                std::string row_str;
+                for (int c = 0; c < 7; ++c) {
+                    row_str += std::to_string(new_board[r * 7 + c]) + " ";
+                }
+                ROS_INFO("%s", row_str.c_str());
+            }
 
             // 4. Compare new board with previous
             if (new_board != prev_board) {
