@@ -131,7 +131,7 @@ int main(int argc, char** argv) {
 
     // Get parameters for initial setup
     nh.param("blockers_per_player", blockers_per_player, 2);
-    nh.param("robot_is_player1", robot_is_player1, false);
+    nh.param("robot_is_player1", robot_is_player1, true);
     robot_player = robot_is_player1 ? "player1" : "player2";
     current_turn = Turn::Player1; // Player1 always starts
     robot_blockers_used = 0;

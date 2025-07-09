@@ -122,13 +122,13 @@ void commandProcessor(ros::NodeHandle& nh) {
         } else if (job.command == "pick_and_place") {
             ROS_INFO("[RobotCommandNode] Received command: pick_and_place (chip_index=%d, column_index=%d)", job.chip_index, job.column_index);
             // Parameters
-            double x_pick_base = 0.68;
-            double y_pick = 0.028;
+            double x_pick = 0.68;
+            double y_pick_base = 0.028;
+            double y_pick = y_pick_base - ((job.chip_index - 1) * 0.035);
             double z_pick = 0.072;
-            double x_pick = x_pick_base + job.chip_index * 0.035;
-            double y_place_base = 0.26;
-            double x_place = 0.342;
-            double y_place = y_place_base + job.column_index * 0.035;
+            double x_place_base = 0.482;
+            double y_place = 0.26;
+            double x_place = x_place_base - (job.column_index * 0.035);
             double z_place = 0.330;
             ROS_INFO("[RobotCommandNode] Moving above selected chip at (x=%.3f, y=%.3f, z=%.3f)", x_pick, y_pick, z_pick);
             move_robot(move_client, move_srv, x_pick, y_pick, z_pick, 1.5708, 0.0, 0.0, 0.04, 0.0, 10.0, "Moving above selected chip...", dummy);
