@@ -67,6 +67,8 @@
 3. ⁠source /devel/setup.bash
 
     export PATH=$PATH:~/ffmpeg-7.0.2-amd64-static
+
+    
     rosrun block_pick_place live_whisper_ros.py
 
 4. source /devel/setup.bash
