@@ -62,9 +62,13 @@ target_link_libraries(robot_command_node
   ${catkin_LIBRARIES}
 )
 
-add_executable(circle_board_detector_full src/circle_board_detector_full.cpp)
-add_dependencies(circle_board_detector_full ${${PROJECT_NAME}_EXPORTED_TARGETS} ${catkin_EXPORTED_TARGETS})
-target_link_libraries(circle_board_detector_full ${catkin_LIBRARIES} ${OpenCV_LIBRARIES})
+# add_executable(circle_board_detector_full src/circle_board_detector_full.cpp)
+# add_dependencies(circle_board_detector_full ${${PROJECT_NAME}_EXPORTED_TARGETS} ${catkin_EXPORTED_TARGETS})
+# target_link_libraries(circle_board_detector_full ${catkin_LIBRARIES} ${OpenCV_LIBRARIES})
+
+add_executable(board_detector src/board_detector.cpp)
+add_dependencies(board_detector ${${PROJECT_NAME}_EXPORTED_TARGETS} ${catkin_EXPORTED_TARGETS})
+target_link_libraries(board_detector ${catkin_LIBRARIES} ${OpenCV_LIBRARIES})
 
 add_library(connect_four_game src/connect_four_game.cpp)
 target_link_libraries(connect_four_game ${catkin_LIBRARIES})

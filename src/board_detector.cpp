@@ -1,0 +1,137 @@
+#include <opencv2/opencv.hpp>
+#include <iostream>
+#include <fstream>
+#include <vector>
+#include <algorithm>
+#include <cmath>
+#include <ros/ros.h>
+#include <std_msgs/Int32MultiArray.h>
+#include <sensor_msgs/Image.h>
+#include <cv_bridge/cv_bridge.h>
+#include <ros/package.h>
+
+const int ROWS = 6;
+const int COLS = 7;
+
+enum Chip {
+    EMPTY  = 0,
+    RED    = 1,
+    YELLOW = 2,
+    BLUE   = 3
+};
+
+cv::Scalar lower_red1(0,100,100), upper_red1(10,255,255);
+cv::Scalar lower_red2(160,100,100), upper_red2(179,255,255);
+cv::Scalar lower_yellow(20,100,100), upper_yellow(35,255,255);
+cv::Scalar lower_blue(80, 80, 50), upper_blue(130, 255, 255);
+
+std::string chipToString(Chip chip) {
+    switch(chip){
+        case RED:    return "1";
+        case YELLOW: return "2";
+        case BLUE:   return "3";
+        default:     return "0";
+    }
+}
+
+Chip classifyColor(const cv::Mat& img, const cv::Point& center, int radius) {
+    int r = std::max(5, radius/3);
+    cv::Rect roi(center.x-r, center.y-r, 2*r, 2*r);
+    roi &= cv::Rect(0,0,img.cols,img.rows);
+
+    cv::Mat patch = img(roi), hsv;
+    cv::cvtColor(patch, hsv, cv::COLOR_BGR2HSV);
+    cv::Mat m1,m2,my, mb;
+    cv::inRange(hsv, lower_red1, upper_red1, m1);
+    cv::inRange(hsv, lower_red2, upper_red2, m2);
+    cv::inRange(hsv, lower_yellow, upper_yellow, my);
+    cv::inRange(hsv, lower_blue, upper_blue, mb);
+
+    int redCount    = cv::countNonZero(m1)+cv::countNonZero(m2);
+    int yellowCount = cv::countNonZero(my);
+    int blueCount   = cv::countNonZero(mb);
+    int thr         = patch.total()/4;
+    if(redCount>thr)    return RED;
+    if(yellowCount>thr) return YELLOW;
+    if(blueCount > thr) return BLUE;
+    return EMPTY;
+}
+
+
+void processBoardImage(const cv::Mat& img, ros::Publisher& board_pub) {
+    ROS_INFO("[board_detector] Starting board detection (fixed grid)...");
+    Chip state[ROWS][COLS] = {};
+
+    // Fixed grid parameters (tune these for your board setup)
+    const int startX = 300, startY = 120;
+    const int stepX = 110, stepY = 100;
+    const int radius = 20;
+
+    for (int j = 0; j < ROWS; j++) {
+        for (int i = 0; i < COLS; i++) {
+            int cx = startX + stepX * i;
+            int cy = startY + stepY * j;
+            Chip chip = classifyColor(img, cv::Point(cx, cy), radius);
+            state[j][i] = chip;
+
+            // Draw patch region
+            int r = std::max(5, radius / 3);
+            cv::Rect roi(cx - r, cy - r, 2 * r, 2 * r);
+            roi &= cv::Rect(0, 0, img.cols, img.rows);
+            cv::rectangle(img, roi, cv::Scalar(255, 255, 255), 1);
+
+            // Show chip classification
+            cv::putText(img, chipToString(chip), cv::Point(cx - 10, cy + 5),
+                        cv::FONT_HERSHEY_SIMPLEX, 0.5, {0,255,0}, 1);
+            ROS_INFO("[board_detector] Classified chip at row %d, col %d as %s.", j, i, chipToString(chip).c_str());
+        }
+    }
+
+    std::string save_path = ros::package::getPath("connect4") + "/src/pics/robot_board_image.png";
+    if (cv::imwrite(save_path, img)) {
+        ROS_INFO("[board_detector] Saved annotated board image to %s", save_path.c_str());
+    } else {
+        ROS_WARN("[board_detector] Failed to save annotated board image to %s", save_path.c_str());
+    }
+
+    ROS_INFO("[board_detector] Board detection finished. Publishing result...");
+    std_msgs::Int32MultiArray board_msg;
+    board_msg.data.resize(ROWS * COLS);
+    for(int r=0; r<ROWS; ++r) {
+        for(int c=0; c<COLS; ++c) {
+            board_msg.data[r*COLS + c] = int(state[r][c]);
+            ROS_INFO("[board_detector] Board state at row %d, col %d: %d", r, c, int(state[r][c]));
+        }
+    }
+    board_pub.publish(board_msg);
+    ROS_INFO("[board_detector] Published detected board state.");
+
+    ROS_INFO("[board_detector] Board state matrix:");
+    for (int r = 0; r < ROWS; ++r) {
+        std::string row_str;
+        for (int c = 0; c < COLS; ++c) {
+            row_str += std::to_string(int(state[r][c])) + " ";
+        }
+        ROS_INFO("[board_detector] %s", row_str.c_str());
+    }
+}
+
+void imageCallback(const sensor_msgs::ImageConstPtr& msg, ros::Publisher* board_pub) {
+    ROS_INFO("[board_detector] Received image for board detection.");
+    try {
+        cv::Mat img = cv_bridge::toCvShare(msg, "bgr8")->image.clone();
+        processBoardImage(img, *board_pub);
+    } catch (cv_bridge::Exception& e) {
+        ROS_ERROR("[board_detector] cv_bridge exception: %s", e.what());
+    }
+}
+
+int main(int argc, char** argv) {
+    ros::init(argc, argv, "board_detector");
+    ros::NodeHandle nh;
+    ros::Publisher board_pub = nh.advertise<std_msgs::Int32MultiArray>("detected_board_state", 1);
+    ros::Subscriber img_sub = nh.subscribe<sensor_msgs::Image>("board_image_for_detection", 1, boost::bind(imageCallback, _1, &board_pub));
+    ROS_INFO("[board_detector] Node started. Waiting for images...");
+    ros::spin();
+    return 0;
+}

@@ -27,11 +27,10 @@ public:
         game_state_sub_ = nh_.subscribe("game_state", 1, &ProcessOpponentMove::gameStateCallback, this);
         current_board_sub_ = nh_.subscribe("current_board", 1, &ProcessOpponentMove::currentBoardCallback, this);
         board_detection_sub_ = nh_.subscribe("detected_board_state", 1, &ProcessOpponentMove::boardDetectionCallback, this);
-        
-        board_img_pub_ = nh_.advertise<sensor_msgs::Image>("board_image_for_detection", 1); // Changed topic name for detection
-        move_robot_pub_ = nh_.advertise<connect4::RobotCommand>("robot_command_queue", 10); // Real robot command topic
+        board_img_pub_ = nh_.advertise<sensor_msgs::Image>("board_image_for_detection", 1);
         cheating_pub_ = nh_.advertise<std_msgs::String>("cheating_detected", 1);
         board_matrix_pub_ = nh_.advertise<std_msgs::Int32MultiArray>("board_matrix", 1);
+        robot_cmd_client_ = nh_.serviceClient<connect4::SendRobotCommand>("send_robot_command");
     }
 
 private:
@@ -39,11 +38,11 @@ private:
     ros::Subscriber opponent_turn_sub_;
     ros::Subscriber game_state_sub_;
     ros::Subscriber current_board_sub_;
-    ros::Subscriber board_detection_sub_;  // Subscriber for detected board state
+    ros::Subscriber board_detection_sub_;
     ros::Publisher board_img_pub_;
-    ros::Publisher move_robot_pub_;
     ros::Publisher cheating_pub_;
     ros::Publisher board_matrix_pub_;
+    ros::ServiceClient robot_cmd_client_;
 
     // Board encoding: 0 = empty, 1 = player1 (Red), 2 = player2 (Yellow), 3 = blue chip
     std::vector<int32_t> new_board;
@@ -167,101 +166,106 @@ private:
         int wait_seconds = 0;
 
         // 1. Move robot to camera position
-        connect4::RobotCommand move_msg;
-        move_msg.command = "move_to_board";
-        move_robot_pub_.publish(move_msg);
-        ROS_INFO("Sending robot to board position to capture image...");
+        connect4::SendRobotCommand srv_move;
+        srv_move.request.command = "move_to_board";
+        if (robot_cmd_client_.call(srv_move) && srv_move.response.success) {
+            ROS_INFO("Robot moved to board position: %s", srv_move.response.message.c_str());
+        } else {
+            ROS_WARN("Failed to move robot to board: %s", srv_move.response.message.c_str());
+            return;
+        }
 
-        while (ros::ok()) {
-            // 2. Command robot to capture image
-            connect4::RobotCommand capture_msg;
-            capture_msg.command = "capture_image";
-            move_robot_pub_.publish(capture_msg);
-            ROS_INFO("Requesting image capture...");
-            
-            // Wait to ensure the image is saved by robot_command_node
-            ros::Duration(15.0).sleep();
-            
-            // 3. Read the saved image file
-            std::string save_path = ros::package::getPath("connect4") + "/src/pics/robot_board_image.png";
-            cv::Mat board_img = cv::imread(save_path);
-            if (board_img.empty()) {
-                ROS_ERROR("Failed to read captured image from /tmp/robot_board_image.png");
-                continue;
-            }
-            
-            ROS_INFO("Successfully loaded the captured board image");
-            
-            // Reset the detection received flag
-            board_detection_received_ = false;
-            
-            // Publish the image for the detector node to process
-            sensor_msgs::ImagePtr img_msg = cv_bridge::CvImage(std_msgs::Header(), "bgr8", board_img).toImageMsg();
-            board_img_pub_.publish(img_msg);
-            ROS_INFO("Board image published to detector node");
-            
-            // Wait for the detector node to process the image and publish the board state
-            ros::Time start_time = ros::Time::now();
-            while (!board_detection_received_ && ros::ok()) {
-                ROS_INFO("Waiting for board detection result...");
-                ros::spinOnce();
-                if ((ros::Time::now() - start_time).toSec() > 5.0) {
-                    ROS_WARN("Timed out waiting for board detection");
-                    break;
-                }
-                ros::Duration(0.1).sleep();
-            }
-            
-            if (!board_detection_received_) {
-                ROS_ERROR("Failed to receive board detection result, retrying...");
-                continue;
-            }
-            
-            // At this point new_board has been updated by the boardDetectionCallback
-            ROS_INFO("Board state successfully detected from image");
+        // 2. Command robot to capture image
+        connect4::SendRobotCommand srv_capture;
+        srv_capture.request.command = "capture_image";
+        if (robot_cmd_client_.call(srv_capture) && srv_capture.response.success) {
+            ROS_INFO("Robot captured image: %s", srv_capture.response.message.c_str());
+        } else {
+            ROS_WARN("Failed to capture image: %s", srv_capture.response.message.c_str());
+            return;
+        }
 
-            ROS_INFO("Previous board state matrix:");
-            for (int r = 0; r < 6; ++r) {
-                std::string row_str;
-                for (int c = 0; c < 7; ++c) {
-                    row_str += std::to_string(prev_board[r * 7 + c]) + " ";
-                }
-                ROS_INFO("%s", row_str.c_str());
+        // 3. Read the saved image file
+        std::string save_path = ros::package::getPath("connect4") + "/src/pics/robot_board_image.png";
+        cv::Mat board_img = cv::imread(save_path);
+        if (board_img.empty()) {
+            ROS_ERROR("Failed to read captured image from /tmp/robot_board_image.png");
+            return;
+        }
+        
+        ROS_INFO("Successfully loaded the captured board image");
+        
+        // Reset the detection received flag
+        board_detection_received_ = false;
+        
+        // Publish the image for the detector node to process
+        sensor_msgs::ImagePtr img_msg = cv_bridge::CvImage(std_msgs::Header(), "bgr8", board_img).toImageMsg();
+        board_img_pub_.publish(img_msg);
+        ROS_INFO("Board image published to detector node");
+        
+        // Wait for the detector node to process the image and publish the board state
+        ros::Time start_time = ros::Time::now();
+        while (!board_detection_received_ && ros::ok()) {
+            ROS_INFO("Waiting for board detection result...");
+            ros::spinOnce();
+            if ((ros::Time::now() - start_time).toSec() > 5.0) {
+                ROS_WARN("Timed out waiting for board detection");
+                return;
             }
+            ros::Duration(0.1).sleep();
+        }
+        
+        if (!board_detection_received_) {
+            ROS_ERROR("Failed to receive board detection result, retrying...");
+            return;
+        }
+        
+        // At this point new_board has been updated by the boardDetectionCallback
+        ROS_INFO("Board state successfully detected from image");
 
-            ROS_INFO("New board state matrix:");
-            for (int r = 0; r < 6; ++r) {
-                std::string row_str;
-                for (int c = 0; c < 7; ++c) {
-                    row_str += std::to_string(new_board[r * 7 + c]) + " ";
-                }
-                ROS_INFO("%s", row_str.c_str());
+        ROS_INFO("Previous board state matrix:");
+        for (int r = 0; r < 6; ++r) {
+            std::string row_str;
+            for (int c = 0; c < 7; ++c) {
+                row_str += std::to_string(prev_board[r * 7 + c]) + " ";
             }
+            ROS_INFO("%s", row_str.c_str());
+        }
 
-            // 4. Compare new board with previous
-            if (new_board != prev_board) {
-                std::string cheating_reason;
-                if (detect_cheating(prev_board, new_board, robot_blockers_used_, cheating_reason)) {
-                    std_msgs::String msg;
-                    msg.data = cheating_reason;
-                    cheating_pub_.publish(msg);
-                    ROS_WARN_STREAM("Cheating detected: " << cheating_reason);
-                } else {
-                    std_msgs::Int32MultiArray board_msg;
-                    board_msg.data = new_board;
-                    board_matrix_pub_.publish(board_msg);
-                    ROS_INFO("Board matrix published.");
-                }
-                break;
+        ROS_INFO("New board state matrix:");
+        for (int r = 0; r < 6; ++r) {
+            std::string row_str;
+            for (int c = 0; c < 7; ++c) {
+                row_str += std::to_string(new_board[r * 7 + c]) + " ";
+            }
+            ROS_INFO("%s", row_str.c_str());
+        }
+
+        // 4. Compare new board with previous
+        if (new_board != prev_board) {
+            std::string cheating_reason;
+            if (detect_cheating(prev_board, new_board, robot_blockers_used_, cheating_reason)) {
+                std_msgs::String msg;
+                msg.data = cheating_reason;
+                cheating_pub_.publish(msg);
+                ROS_WARN_STREAM("Cheating detected: " << cheating_reason);
             } else {
-                ROS_WARN("Board state unchanged. Waiting 5 seconds before retrying...");
-                received_new_board = false;
-                for (int i = 0; i < 5; ++i) {
-                    ros::spinOnce();
-                    wait_rate.sleep();
-                }
-                ROS_INFO("Retrying board state check...");
+                std_msgs::Int32MultiArray board_msg;
+                board_msg.data = new_board;
+                board_matrix_pub_.publish(board_msg);
+                ROS_INFO("Board matrix published.");
             }
+            return;
+        } else {
+            ROS_WARN("Board state unchanged. Waiting 5 seconds before retrying...");
+            received_new_board = false;
+            for (int i = 0; i < 5; ++i) {
+                ros::spinOnce();
+                wait_rate.sleep();
+            }
+            ROS_INFO("Retrying board state check...");
+            // Optionally, you can call processOpponentMove again or just return
+            return;
         }
     }
 };

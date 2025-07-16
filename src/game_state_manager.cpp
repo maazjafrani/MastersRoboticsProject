@@ -7,6 +7,7 @@
 #include <vector>
 #include <string>
 #include <connect4/RobotCommand.h>
+#include <connect4/SendRobotCommand.h>
 
 // Enum for player turn
 enum class Turn { Player1, Player2 };
@@ -146,7 +147,7 @@ int main(int argc, char** argv) {
     ros::Publisher state_pub = nh.advertise<connect4::GameState>("game_state", 1);
     ros::Publisher robot_turn_pub = nh.advertise<std_msgs::Empty>("robot_turn", 1);
     ros::Publisher opponent_turn_pub = nh.advertise<std_msgs::Empty>("opponent_turn", 1);
-    ros::Publisher cmd_pub = nh.advertise<connect4::RobotCommand>("/robot_command_queue", 10);
+    ros::ServiceClient robot_cmd_client = nh.serviceClient<connect4::SendRobotCommand>("send_robot_command");
 
     Turn last_turn = Turn::Player2; // Start with Player2 to ensure first turn is published correctly
     ros::Rate rate(10);
@@ -155,25 +156,14 @@ int main(int argc, char** argv) {
         // Publish to the correct turn topic if the turn has changed
         if (current_turn != last_turn) {
             ROS_INFO("Turn changed: %s -> %s", turnToString(last_turn).c_str(), turnToString(current_turn).c_str());
-            // Send move_home command to robot_command_node queue
-            connect4::RobotCommand cmd_msg;
-            cmd_msg.command = "move_home";
-            // ROS_INFO("Publishing move_home command to robot_command_queue (subscribers: %d)", 
-            // cmd_pub.getNumSubscribers());
-            // if (cmd_pub.getNumSubscribers() == 0) {
-            //     ROS_WARN("No subscribers to robot_command_queue! Message won't be received.");
-            // }
-            
-
-            ros::Rate wait_rate(10);
-            while (cmd_pub.getNumSubscribers() == 0 && ros::ok()) {
-                ROS_WARN_THROTTLE(5, "Waiting for subscriber to robot_command_queue...");
-                ros::spinOnce();
-                wait_rate.sleep();
+            // Send move_home command via service and wait for completion
+            connect4::SendRobotCommand srv;
+            srv.request.command = "move_home";
+            if (robot_cmd_client.call(srv) && srv.response.success) {
+                ROS_INFO("move_home command executed successfully: %s", srv.response.message.c_str());
+            } else {
+                ROS_WARN("move_home command failed: %s", srv.response.message.c_str());
             }
-
-            cmd_pub.publish(cmd_msg);
-            ROS_INFO("Published move_home command to robot_command_queue");
 
             std_msgs::Empty msg;
             if ((robot_is_player1 && current_turn == Turn::Player1) || (!robot_is_player1 && current_turn == Turn::Player2)) {
@@ -185,7 +175,6 @@ int main(int argc, char** argv) {
             }
 
             publishGameState(state_pub);
-            
             last_turn = current_turn;
         }
         ros::spinOnce();
