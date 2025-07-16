@@ -23,15 +23,15 @@ class ProcessOpponentMove {
 public:
     ProcessOpponentMove(ros::NodeHandle& nh)
         : nh_(nh), received_new_board(false), blockers_per_player_(2), board_detection_received_(false) {
-        opponent_turn_sub_ = nh_.subscribe("opponent_turn", 1, &ProcessOpponentMove::opponentTurnCallback, this);
-        game_state_sub_ = nh_.subscribe("game_state", 1, &ProcessOpponentMove::gameStateCallback, this);
-        current_board_sub_ = nh_.subscribe("current_board", 1, &ProcessOpponentMove::currentBoardCallback, this);
-        board_detection_sub_ = nh_.subscribe("detected_board_state", 1, &ProcessOpponentMove::boardDetectionCallback, this);
-        board_img_pub_ = nh_.advertise<sensor_msgs::Image>("board_image_for_detection", 1);
-        cheating_pub_ = nh_.advertise<std_msgs::String>("cheating_detected", 1);
-        board_matrix_pub_ = nh_.advertise<std_msgs::Int32MultiArray>("board_matrix", 1);
-        robot_cmd_client_ = nh_.serviceClient<connect4::SendRobotCommand>("send_robot_command");
-    }
+            opponent_turn_sub_ = nh_.subscribe("/opponent_turn", 1, &ProcessOpponentMove::opponentTurnCallback, this);
+            game_state_sub_ = nh_.subscribe("/game_state", 1, &ProcessOpponentMove::gameStateCallback, this);
+            current_board_sub_ = nh_.subscribe("/current_board", 1, &ProcessOpponentMove::currentBoardCallback, this);
+            board_detection_sub_ = nh_.subscribe("/detected_board_state", 1, &ProcessOpponentMove::boardDetectionCallback, this);
+            board_img_pub_ = nh_.advertise<sensor_msgs::Image>("/board_image_for_detection", 1);
+            cheating_pub_ = nh_.advertise<std_msgs::String>("/cheating_detected", 1);
+            board_matrix_pub_ = nh_.advertise<std_msgs::Int32MultiArray>("/board_state/opponent", 1);
+            robot_cmd_client_ = nh_.serviceClient<connect4::SendRobotCommand>("/send_robot_command");
+        }
 
 private:
     ros::NodeHandle nh_;
@@ -63,6 +63,7 @@ private:
     }
 
     void opponentTurnCallback(const std_msgs::Empty::ConstPtr& msg) {
+        ROS_INFO("callback received of opponet_turn");
         // Use last_game_state_ to get previous board
         processOpponentMove(last_game_state_.board);
     }
@@ -162,6 +163,7 @@ private:
     }
 
     void processOpponentMove(const std::vector<int32_t>& prev_board) {
+        ROS_INFO("starting processOpponentMove");
         ros::Rate wait_rate(1); // 1 Hz
         int wait_seconds = 0;
 
@@ -190,6 +192,7 @@ private:
         cv::Mat board_img = cv::imread(save_path);
         if (board_img.empty()) {
             ROS_ERROR("Failed to read captured image from /tmp/robot_board_image.png");
+
             return;
         }
         
@@ -271,6 +274,7 @@ private:
 };
 
 int main(int argc, char** argv) {
+    ROS_INFO("process_opp started...");
     ros::init(argc, argv, "process_opponent_move");
     ros::NodeHandle nh;
     ProcessOpponentMove pom(nh);

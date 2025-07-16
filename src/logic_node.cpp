@@ -94,10 +94,10 @@ int main(int argc, char** argv) {
     ros::init(argc, argv, "logic_node");
     ros::NodeHandle nh;
 
-    ros::Subscriber game_state_sub = nh.subscribe("game_state", 1, gameStateCallback);
-    ros::Subscriber robot_turn_sub = nh.subscribe("robot_turn", 1, robotTurnCallback);
+    ros::Subscriber game_state_sub = nh.subscribe("/game_state", 1, gameStateCallback);
+    ros::Subscriber robot_turn_sub = nh.subscribe("/robot_turn", 1, robotTurnCallback);
 
-    ros::Publisher board_pub = nh.advertise<std_msgs::Int32MultiArray>("board_state/robot", 1);
+    ros::Publisher board_pub = nh.advertise<std_msgs::Int32MultiArray>("/board_state/robot", 1);
     ros::ServiceClient robot_cmd_client = nh.serviceClient<connect4::SendRobotCommand>("send_robot_command");
 
     game.setSearchDepth(5);

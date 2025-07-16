@@ -45,6 +45,59 @@ std::vector<int32_t> flattenBoard(const std::vector<std::vector<int>>& board) {
     return flat;
 }
 
+bool checkWinning(const std::vector<int32_t>& board, int rows, int cols, int player) {
+    // Check rows
+    for (int r = 0; r < rows; ++r) {
+        for (int c = 0; c <= cols - 4; ++c) {
+            if (board[r * cols + c] == player &&
+                board[r * cols + c + 1] == player &&
+                board[r * cols + c + 2] == player &&
+                board[r * cols + c + 3] == player) {
+                return true;
+            }
+        }
+    }
+
+    // Check columns
+    for (int c = 0; c < cols; ++c) {
+        for (int r = 0; r <= rows - 4; ++r) {
+            if (board[r * cols + c] == player &&
+                board[(r + 1) * cols + c] == player &&
+                board[(r + 2) * cols + c] == player &&
+                board[(r + 3) * cols + c] == player) {
+                return true;
+            }
+        }
+    }
+
+    // Check diagonals (top-left to bottom-right)
+    for (int r = 0; r <= rows - 4; ++r) {
+        for (int c = 0; c <= cols - 4; ++c) {
+            if (board[r * cols + c] == player &&
+                board[(r + 1) * cols + c + 1] == player &&
+                board[(r + 2) * cols + c + 2] == player &&
+                board[(r + 3) * cols + c + 3] == player) {
+                return true;
+            }
+        }
+    }
+
+    // Check diagonals (bottom-left to top-right)
+    for (int r = 3; r < rows; ++r) {
+        for (int c = 0; c <= cols - 4; ++c) {
+            if (board[r * cols + c] == player &&
+                board[(r - 1) * cols + c + 1] == player &&
+                board[(r - 2) * cols + c + 2] == player &&
+                board[(r - 3) * cols + c + 3] == player) {
+                return true;
+            }
+        }
+    }
+
+    return false;
+}
+
+
 // ===== Callbacks =====
 
 void cheatCallback(const std_msgs::String::ConstPtr& msg) {
@@ -94,6 +147,15 @@ void setBoardFromArray(const std::vector<int32_t>& arr) {
 
 void boardStateRobotCallback(const std_msgs::Int32MultiArray::ConstPtr& msg) {
     ROS_INFO("Received board state from robot.");
+    if (checkWinning(msg->data, 6, 7, robot_is_player1 ? 1 : 2)) {
+        game_status = "finished";
+        winner = robot_is_player1 ? Winner::Player1 : Winner::Player2;
+        ROS_INFO("Robot has won the game!");
+        ros::shutdown();
+    } else {
+        game_status = "playing";
+        winner = Winner::None;
+    }
     setBoardFromArray(msg->data);
     ROS_INFO("Switching turn to opponent (component's turn)");
     // After robot moves, it's the component's turn
@@ -102,6 +164,16 @@ void boardStateRobotCallback(const std_msgs::Int32MultiArray::ConstPtr& msg) {
 
 void boardStateOpponentCallback(const std_msgs::Int32MultiArray::ConstPtr& msg) {
     ROS_INFO("Received board state from opponent.");
+    if (checkWinning(msg->data, 6, 7, robot_is_player1 ? 2 : 1)) {
+        game_status = "finished";
+        winner = robot_is_player1 ? Winner::Player2 : Winner::Player1;
+        ROS_INFO("Opponent has won the game!");
+        ros::shutdown();
+        return;
+    } else {
+        game_status = "playing";
+        winner = Winner::None;
+    }
     setBoardFromArray(msg->data);
     ROS_INFO("Switching turn to robot");
     // After opponent moves, it's the robot's turn
@@ -134,7 +206,7 @@ int main(int argc, char** argv) {
     nh.param("blockers_per_player", blockers_per_player, 2);
     nh.param("robot_is_player1", robot_is_player1, true);
     robot_player = robot_is_player1 ? "player1" : "player2";
-    current_turn = Turn::Player1; // Player1 always starts
+    current_turn = Turn::Player2; // Player1 always starts
     robot_blockers_used = 0;
     game_status = "playing";
     winner = Winner::None;
@@ -144,12 +216,12 @@ int main(int argc, char** argv) {
     ros::Subscriber board_state_robot_sub = nh.subscribe("board_state/robot", 1, boardStateRobotCallback);
     ros::Subscriber board_state_opponent_sub = nh.subscribe("board_state/opponent", 1, boardStateOpponentCallback);
 
-    ros::Publisher state_pub = nh.advertise<connect4::GameState>("game_state", 1);
-    ros::Publisher robot_turn_pub = nh.advertise<std_msgs::Empty>("robot_turn", 1);
-    ros::Publisher opponent_turn_pub = nh.advertise<std_msgs::Empty>("opponent_turn", 1);
+    ros::Publisher state_pub = nh.advertise<connect4::GameState>("/game_state", 1);
+    ros::Publisher robot_turn_pub = nh.advertise<std_msgs::Empty>("/robot_turn", 1);
+    ros::Publisher opponent_turn_pub = nh.advertise<std_msgs::Empty>("/opponent_turn", 1);
     ros::ServiceClient robot_cmd_client = nh.serviceClient<connect4::SendRobotCommand>("send_robot_command");
 
-    Turn last_turn = Turn::Player2; // Start with Player2 to ensure first turn is published correctly
+    Turn last_turn = Turn::Player1; // Start with Player2 to ensure first turn is published correctly
     ros::Rate rate(10);
 
     while (ros::ok()) {

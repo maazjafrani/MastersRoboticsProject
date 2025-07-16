@@ -63,8 +63,8 @@ void processBoardImage(const cv::Mat& img, ros::Publisher& board_pub) {
     Chip state[ROWS][COLS] = {};
 
     // Fixed grid parameters (tune these for your board setup)
-    const int startX = 300, startY = 120;
-    const int stepX = 110, stepY = 100;
+    const int startX = 960, startY = 120;
+    const int stepX = -105, stepY = 100;
     const int radius = 20;
 
     for (int j = 0; j < ROWS; j++) {
