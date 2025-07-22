@@ -14,18 +14,6 @@ enum class Turn { Player1, Player2 };
 // Enum for winner
 enum class Winner { None, Player1, Player2 };
 
-// Helper functions to convert enums to strings
-std::string turnToString(Turn t) {
-    return (t == Turn::Player1) ? "Player1" : "Player2";
-}
-std::string winnerToString(Winner w) {
-    switch (w) {
-        case Winner::Player1: return "player1";
-        case Winner::Player2: return "player2";
-        default: return "none";
-    }
-}
-
 // Internal board state
 // Board encoding: 0 = empty, 1 = player1 (Red), 2 = player2 (Yellow), 3 = blue chip
 std::vector<std::vector<int>> board(6, std::vector<int>(7, 0));
@@ -37,14 +25,9 @@ Winner winner = Winner::None;
 bool robot_is_player1 = false;      // Set via param
 std::string robot_player = "player2"; // Will be set in main
 
-// Helper: Flatten 2D board into 1D for GameState message
-std::vector<int32_t> flattenBoard(const std::vector<std::vector<int>>& board) {
-    std::vector<int32_t> flat;
-    for (const auto& row : board)
-        flat.insert(flat.end(), row.begin(), row.end());
-    return flat;
-}
+// ====== Helper Functions =====
 
+// Check if there is a winning condition on the board
 bool checkWinning(const std::vector<int32_t>& board, int rows, int cols, int player) {
     // Check rows
     for (int r = 0; r < rows; ++r) {
@@ -97,34 +80,15 @@ bool checkWinning(const std::vector<int32_t>& board, int rows, int cols, int pla
     return false;
 }
 
-
-// ===== Callbacks =====
-
-void cheatCallback(const std_msgs::String::ConstPtr& msg) {
-    if (msg->data != "No cheating detected") {
-        game_status = "cheating";
-        winner = robot_is_player1 ? Winner::Player1 : Winner::Player2;
-        ROS_WARN_STREAM("Cheating detected! Reason: " << msg->data << ". Robot wins.");
-        ros::shutdown();
-    } else {
-        ROS_INFO("Cheat callback received: no cheating detected.");
-    }
+// Helper functions to convert enums to strings
+std::string turnToString(Turn t) {
+    return (t == Turn::Player1) ? "Player1" : "Player2";
 }
-
-// Helper: Update board from message
-void updateBoardFromMsg(const std_msgs::Int32MultiArray::ConstPtr& msg) {
-    if (msg->data.size() != 42) {
-        ROS_WARN("Board matrix size mismatch.");
-        return;
-    }
-    for (int i = 0; i < 6; ++i)
-        for (int j = 0; j < 7; ++j)
-            board[i][j] = msg->data[i * 7 + j];
-    ROS_INFO("Board updated. New board:");
-    for (const auto& row : board) {
-        std::string line;
-        for (int cell : row) line += std::to_string(cell) + " ";
-        ROS_INFO("%s", line.c_str());
+std::string winnerToString(Winner w) {
+    switch (w) {
+        case Winner::Player1: return "player1";
+        case Winner::Player2: return "player2";
+        default: return "none";
     }
 }
 
@@ -145,6 +109,29 @@ void setBoardFromArray(const std::vector<int32_t>& arr) {
     }
 }
 
+// Helper: Flatten 2D board into 1D for GameState message
+std::vector<int32_t> flattenBoard(const std::vector<std::vector<int>>& board) {
+    std::vector<int32_t> flat;
+    for (const auto& row : board)
+        flat.insert(flat.end(), row.begin(), row.end());
+    return flat;
+}
+
+
+// ===== Callbacks =====
+
+void cheatCallback(const std_msgs::String::ConstPtr& msg) {
+    if (msg->data != "No cheating detected") {
+        game_status = "cheating";
+        winner = robot_is_player1 ? Winner::Player1 : Winner::Player2;
+        ROS_WARN_STREAM("Cheating detected! Reason: " << msg->data << ". Robot wins.");
+        ros::shutdown();
+    } else {
+        ROS_INFO("Cheat callback received: no cheating detected.");
+    }
+}
+
+// Callback for board state from robot
 void boardStateRobotCallback(const std_msgs::Int32MultiArray::ConstPtr& msg) {
     ROS_INFO("Received board state from robot.");
     if (checkWinning(msg->data, 6, 7, robot_is_player1 ? 1 : 2)) {
@@ -180,8 +167,15 @@ void boardStateOpponentCallback(const std_msgs::Int32MultiArray::ConstPtr& msg) 
     current_turn = robot_is_player1 ? Turn::Player1 : Turn::Player2;
 }
 
-// ===== Game State Publisher =====
+// Callback for when the robot uses a blocker
+void robotUsedBlockerCallback(const std_msgs::Empty::ConstPtr& msg) {
+    robot_blockers_used++;
+    ROS_INFO("Robot used a blocker. Total used: %d", robot_blockers_used);
+}
 
+// ===== Publishers =====
+
+// Publish the current game state
 void publishGameState(ros::Publisher& pub) {
     connect4::GameState state;
     state.board = flattenBoard(board);
@@ -215,6 +209,8 @@ int main(int argc, char** argv) {
     ros::Subscriber cheat_sub = nh.subscribe("cheating_detected", 1, cheatCallback);
     ros::Subscriber board_state_robot_sub = nh.subscribe("board_state/robot", 1, boardStateRobotCallback);
     ros::Subscriber board_state_opponent_sub = nh.subscribe("board_state/opponent", 1, boardStateOpponentCallback);
+    ros::Subscriber blocker_used_sub = nh.subscribe("/robot_used_blocker", 1, robotUsedBlockerCallback);
+
 
     ros::Publisher state_pub = nh.advertise<connect4::GameState>("/game_state", 1);
     ros::Publisher robot_turn_pub = nh.advertise<std_msgs::Empty>("/robot_turn", 1);

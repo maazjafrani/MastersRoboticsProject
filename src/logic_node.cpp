@@ -91,6 +91,7 @@ int main(int argc, char** argv) {
     ros::Subscriber robot_turn_sub = nh.subscribe("/robot_turn", 1, robotTurnCallback);
 
     ros::Publisher board_pub = nh.advertise<std_msgs::Int32MultiArray>("/board_state/robot", 1);
+    ros::Publisher blocker_used_pub = nh.advertise<std_msgs::Empty>("/robot_used_blocker", 1);
 
     ros::ServiceClient robot_cmd_client = nh.serviceClient<connect4::SendRobotCommand>("send_robot_command");
 
@@ -106,6 +107,10 @@ int main(int argc, char** argv) {
             auto [bestCol, blockerCol, useBlocker] = game.evaluateBestMoveWithBlocker(hasBlocker, robot_piece);
 
             if (useBlocker && blockerCol != -1) {
+                std_msgs::Empty blocker_msg;
+                blocker_used_pub.publish(blocker_msg);
+                ROS_INFO("Published blocker usage signal to manager.");
+                
                 connect4::SendRobotCommand srv;
                 srv.request.command = "pick_and_place 0 " + std::to_string(blockerCol);
                 if (robot_cmd_client.call(srv) && srv.response.success) {
