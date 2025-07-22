@@ -1,6 +1,7 @@
 #include "connect_four_game.h"
 #include <iostream>
 #include <limits>
+#include <tuple>
 
 ConnectFourGame::ConnectFourGame(int rows, int cols)
     : rows_(rows), cols_(cols), max_search_depth_(5), board_(rows, std::vector<Piece>(cols, Piece::EMPTY)) {}
@@ -97,11 +98,9 @@ bool ConnectFourGame::checkWin(Piece piece) const {
 
 int ConnectFourGame::evaluateBoard(Piece piece) const {
     int score = 0;
-    const int win_length = 4;
 
     auto countSequences = [&](int length, Piece p) {
         int count = 0;
-
         auto checkSeq = [&](int r, int c, int dr, int dc) {
             int piecesCount = 0;
             int emptyCount = 0;
@@ -162,17 +161,14 @@ int ConnectFourGame::minimax(int depth, int alpha, int beta, bool maximizingPlay
         for (int col : validCols) {
             int row = insertPiece(col, piece);
             if (row == -1) continue;
-
             int eval = minimax(depth - 1, alpha, beta, false, piece, bestCol);
             undoMove(row, col);
-
             if (eval > maxEval) {
                 maxEval = eval;
                 if (depth == max_search_depth_) {
                     bestCol = col;
                 }
             }
-
             alpha = std::max(alpha, eval);
             if (beta <= alpha) break;
         }
@@ -183,16 +179,42 @@ int ConnectFourGame::minimax(int depth, int alpha, int beta, bool maximizingPlay
         for (int col : validCols) {
             int row = insertPiece(col, opp);
             if (row == -1) continue;
-
             int eval = minimax(depth - 1, alpha, beta, true, piece, bestCol);
             undoMove(row, col);
-
             minEval = std::min(minEval, eval);
             beta = std::min(beta, eval);
             if (beta <= alpha) break;
         }
         return minEval;
     }
+}
+
+std::tuple<int, int, bool> ConnectFourGame::evaluateBestMoveWithBlocker(bool canUseBlocker, Piece robot_piece) {
+    int bestCol = -1;
+    int baseScore = minimax(max_search_depth_, -1000000, 1000000, true, robot_piece, bestCol);
+    bool useBlocker = false;
+    int bestBlockerCol = -1;
+
+    if (!canUseBlocker)
+        return {bestCol, -1, false};
+
+    for (int col = 0; col < cols_; ++col) {
+        int row = insertPiece(col, Piece::BLOCKER);
+        if (row == -1) continue;
+
+        int trialCol = -1;
+        int score = minimax(max_search_depth_, -1000000, 1000000, true, robot_piece, trialCol);
+        undoMove(row, col);
+
+        if (score > baseScore) {
+            baseScore = score;
+            bestCol = trialCol;
+            bestBlockerCol = col;
+            useBlocker = true;
+        }
+    }
+
+    return {bestCol, bestBlockerCol, useBlocker};
 }
 
 void ConnectFourGame::printBoard() const {

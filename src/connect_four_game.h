@@ -23,6 +23,8 @@ public:
     void reset();
     void setSearchDepth(int depth);
     void setBoard(const std::vector<std::vector<Piece>>& new_board);
+    std::tuple<int, int, bool> evaluateBestMoveWithBlocker(bool canUseBlocker, Piece robot_piece);
+
 
 
 private:

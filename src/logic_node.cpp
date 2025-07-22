@@ -59,16 +59,9 @@ void gameStateCallback(const connect4::GameState::ConstPtr& msg) {
 
     // Update ConnectFourGame board
     std::vector<std::vector<Piece>> new_board(ROWS, std::vector<Piece>(COLS, Piece::EMPTY));
-    for (int r = 0; r < ROWS; ++r) {
-        for (int c = 0; c < COLS; ++c) {
-            switch (board[r][c]) {
-                case 1: new_board[r][c] = Piece::RED; break;
-                case 2: new_board[r][c] = Piece::YELLOW; break;
-                case 3: new_board[r][c] = Piece::BLOCKER; break;
-                default: new_board[r][c] = Piece::EMPTY; break;
-            }
-        }
-    }
+    for (int r = 0; r < ROWS; ++r)
+        for (int c = 0; c < COLS; ++c)
+            new_board[r][c] = static_cast<Piece>(board[r][c]);
     game.setBoard(new_board);
     ROS_INFO("Game board and robot piece updated.");
 }
@@ -98,44 +91,54 @@ int main(int argc, char** argv) {
     ros::Subscriber robot_turn_sub = nh.subscribe("/robot_turn", 1, robotTurnCallback);
 
     ros::Publisher board_pub = nh.advertise<std_msgs::Int32MultiArray>("/board_state/robot", 1);
+
     ros::ServiceClient robot_cmd_client = nh.serviceClient<connect4::SendRobotCommand>("send_robot_command");
 
     game.setSearchDepth(5);
-
     ros::Rate rate(10);
 
     while (ros::ok()) {
         ros::spinOnce();
 
         if (received_turn_signal) {
-            ROS_INFO("Robot's turn to move. Running minimax...");
-            int bestMove = -1;
-            int eval = game.minimax(5, -1000000, 1000000, true, robot_piece, bestMove);
-            ROS_INFO("Minimax evaluation: %d, Best column: %d", eval, bestMove);
-            if (bestMove != -1) {
-                int row = game.insertPiece(bestMove, robot_piece);
+            ROS_INFO("Robot's turn to move. Evaluating move...");
+            bool hasBlocker = robot_blockers_used < blockers_per_player;
+            auto [bestCol, blockerCol, useBlocker] = game.evaluateBestMoveWithBlocker(hasBlocker, robot_piece);
+
+            if (useBlocker && blockerCol != -1) {
+                connect4::SendRobotCommand srv;
+                srv.request.command = "pick_and_place 0 " + std::to_string(blockerCol);
+                if (robot_cmd_client.call(srv) && srv.response.success) {
+                    int row = game.insertPiece(blockerCol, Piece::BLOCKER);
+                    board[row][blockerCol] = 3;
+                    robot_blockers_used++;
+                    ROS_INFO("Blocker placed in column %d", blockerCol);
+                } else {
+                    ROS_WARN("Failed to place blocker: %s", srv.response.message.c_str());
+                }
+            }
+
+            if (bestCol != -1) {
+                int row = game.insertPiece(bestCol, robot_piece);
                 if (row != -1) {
                     // Send pick_and_place command via service and wait for completion
                     connect4::SendRobotCommand srv;
-                    srv.request.command = "pick_and_place 1 " + std::to_string(bestMove);
+                    int blockers_left = blockers_per_player - robot_blockers_used;
+                    srv.request.command = "pick_and_place " + std::to_string(blockers_left) + " " + std::to_string(bestCol);
                     if (robot_cmd_client.call(srv) && srv.response.success) {
-                        ROS_INFO("Robot pick_and_place succeeded: %s", srv.response.message.c_str());
-                        int piece_val = (robot_piece == Piece::RED) ? 1 : 2;
-                        board[row][bestMove] = piece_val;
+                        int val = (robot_piece == Piece::RED) ? 1 : 2;
+                        board[row][bestCol] = val;
                         printBoardConsole();
                         std_msgs::Int32MultiArray board_msg;
                         board_msg.data = flattenBoard(board);
                         board_pub.publish(board_msg);
-                        ROS_INFO("Robot played column %d, published new board.", bestMove);
+                        ROS_INFO("Robot played column %d", bestCol);
                     } else {
-                        ROS_WARN("Robot pick_and_place failed: %s", srv.response.message.c_str());
+                        ROS_WARN("Failed to play piece: %s", srv.response.message.c_str());
                     }
-                } else {
-                    ROS_WARN("Could not insert piece in selected column %d.", bestMove);
                 }
-            } else {
-                ROS_WARN("No valid moves found by minimax.");
             }
+
             received_turn_signal = false;
         }
 
