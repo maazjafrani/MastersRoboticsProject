@@ -77,8 +77,9 @@ add_executable(logic_node src/logic_node.cpp)
 target_link_libraries(logic_node connect_four_game ${catkin_LIBRARIES})
 add_dependencies(logic_node ${${PROJECT_NAME}_EXPORTED_TARGETS} ${catkin_EXPORTED_TARGETS})
 
-# add_executable(opponent_move_trigger_node src/opponent_move_trigger_node.cpp)
-# target_link_libraries(opponent_move_trigger_node ${catkin_LIBRARIES})
+add_executable(opponent_move_trigger_node src/opponent_move_trigger_node.cpp)
+add_dependencies(opponent_move_trigger_node ${${PROJECT_NAME}_EXPORTED_TARGETS} ${catkin_EXPORTED_TARGETS})
+target_link_libraries(opponent_move_trigger_node ${catkin_LIBRARIES})
 
 # If you have a library:
 # add_library(${PROJECT_NAME} src/${PROJECT_NAME}/connect4.cpp)

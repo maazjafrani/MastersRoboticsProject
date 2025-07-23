@@ -93,13 +93,14 @@ bool handleRobotCommand(connect4::SendRobotCommand::Request& req,
     ROS_INFO("[RobotCommandNode] Service received command: '%s' (chip_index=%d, column_index=%d)", job.command.c_str(), job.chip_index, job.column_index);
     bool ok = true;
     if (job.command == "move_to_board") {
-        ok &= move_robot(move_client, move_srv, 0.40, 0.0, 0.35, 1.5708, -1.5708, 0.0, 0.10, 0.0, 10.0, "Moving to safe height...", dummy);
+        ok &= move_robot(move_client, move_srv, 0.40, -0.1, 0.35, 1.5708, -1.5708, 0.0, 0.10, 0.0, 10.0, "Moving to safe height...", dummy);
         ros::Duration(1.0).sleep();
-        ok &= move_robot(move_client, move_srv, 0.40, 0.0, 0.13, 1.5708, -1.5708, 0.0, 0.10, 0.0, 10.0, "Moving down to checkerboard pose...", dummy);
+        ok &= move_robot(move_client, move_srv, 0.40, -0.1, 0.15, 1.5708, -1.5708, 0.0, 0.10, 0.0, 10.0, "Moving down to checkerboard pose...", dummy);
         ros::Duration(1.0).sleep();
         res.success = ok;
         res.message = ok ? "move_to_board completed" : "move_to_board failed";
     } else if (job.command == "capture_image") {
+        ROS_INFO("[RobotCommandNode] Starting image capture...");
         image_saved = false;
         image_transport::ImageTransport it(nh);
         image_transport::Subscriber sub = it.subscribe("/camera/color/image_raw", 1, imageCallback);
@@ -108,7 +109,7 @@ bool handleRobotCommand(connect4::SendRobotCommand::Request& req,
         res.success = true;
         res.message = "capture_image completed";
     } else if (job.command == "move_home") {
-        ok &= move_robot(move_client, move_srv, 0.307, 0.0, 0.490, 0.0, 0.0, 0.0, 0.10, 0.0, 10.0, "Returning to initial position...", dummy);
+        ok &= move_robot(move_client, move_srv, 0.407, 0.0, 0.490, 0.0, 0.0, 0.0, 0.10, 0.0, 10.0, "Returning to initial position...", dummy);
         res.success = ok;
         res.message = ok ? "move_home completed" : "move_home failed";
     } else if (job.command == "pick_and_place") {
@@ -121,18 +122,18 @@ bool handleRobotCommand(connect4::SendRobotCommand::Request& req,
         double x_place_base = 0.482;
         double y_place = 0.26;
         double x_place = x_place_base - (job.column_index * 0.035);
-        double z_place = 0.330;
+        double z_place = 0.37;
         ok &= move_robot(move_client, move_srv, x_pick, y_pick, z_pick, 1.5708, 0.0, 0.0, 0.10, 0.0, 10.0, "Moving above selected chip...", dummy);
         ros::Duration(1.0).sleep();
         ok &= gripper_action(gripper_client, gripper_srv, "clamp", 0.0, 0.001, 0.0, "Clamping the block...", dummy);
         ros::Duration(1.0).sleep();
-        ok &= move_robot(move_client, move_srv, x_pick, y_pick, 0.15, 1.5708, 0.0, 0.0, 0.10, 0.0, 10.0, "Move up along z-axis", dummy);
-        ros::Duration(2.0).sleep();
-        ok &= move_robot(move_client, move_srv, 0.307, 0.0, 0.490, 0.0, 0.0, 0.0, 0.10, 0.0, 10.0, "Returning to initial position...", dummy);
+        ok &= move_robot(move_client, move_srv, x_pick, y_pick, 0.2, 1.5708, 0.0, 0.0, 0.10, 0.0, 10.0, "Move up along z-axis", dummy);
         ros::Duration(2.0).sleep();
         ok &= move_robot(move_client, move_srv, x_place, y_place, z_place, 0.0, 0.0, 0.0, 0.10, 0.0, 10.0, "Moving above the place location...", dummy);
         ros::Duration(2.0).sleep();
         ok &= gripper_action(gripper_client, gripper_srv, "release", 0.08, 0.0, 0.08, "Releasing the block...", dummy);
+        ros::Duration(1.0).sleep();
+        ok &= move_robot(move_client, move_srv, x_place, y_place, 0.4, 0.0, 0.0, 0.0, 0.10, 0.0, 10.0, "Moving up a little bit for safty...", dummy);
         ros::Duration(1.0).sleep();
         res.success = ok;
         res.message = ok ? "pick_and_place completed" : "pick_and_place failed";

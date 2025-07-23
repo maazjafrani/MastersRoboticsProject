@@ -180,6 +180,7 @@ private:
         // 2. Command robot to capture image
         connect4::SendRobotCommand srv_capture;
         srv_capture.request.command = "capture_image";
+        ROS_INFO("Sending capture image command to robot...");
         if (robot_cmd_client_.call(srv_capture) && srv_capture.response.success) {
             ROS_INFO("Robot captured image: %s", srv_capture.response.message.c_str());
         } else {

@@ -238,6 +238,8 @@ int main(int argc, char** argv) {
                 ROS_INFO("Publishing robot_turn signal");
                 robot_turn_pub.publish(msg);
             } else {
+                std::string input;
+                std::getline(std::cin, input); 
                 ROS_INFO("Publishing opponent_turn signal");
                 opponent_turn_pub.publish(msg);
             }

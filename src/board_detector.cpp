@@ -243,10 +243,10 @@ void processBoardImage(const cv::Mat& img, ros::Publisher& board_pub) {
     double cellHeight = static_cast<double>(trimmed.height) / ROWS;
 
     for (int row = 0; row < ROWS; ++row) {
-        for (int col = 0; col < COLS; ++col) {
+        for (int col = COLS - 1; col >= 0; --col) {
             int cx = trimmed.x + static_cast<int>((col + 0.5) * cellWidth);
             int cy = trimmed.y + static_cast<int>((row + 0.5) * cellHeight);
-            int r = static_cast<int>(std::min(cellWidth, cellHeight) * 0.2);
+            int r = static_cast<int>(std::min(cellWidth, cellHeight) * 0.1);
 
             Chip chip = classifyColor(img_copy, cv::Point(cx, cy), r);
             state[row][col] = chip;
@@ -285,8 +285,8 @@ void imageCallback(const sensor_msgs::ImageConstPtr& msg, ros::Publisher* board_
 int main(int argc, char** argv) {
     ros::init(argc, argv, "board_detector");
     ros::NodeHandle nh;
-    ros::Publisher board_pub = nh.advertise<std_msgs::Int32MultiArray>("detected_board_state", 1);
-    ros::Subscriber img_sub = nh.subscribe<sensor_msgs::Image>("board_image_for_detection", 1, boost::bind(imageCallback, _1, &board_pub));
+    ros::Publisher board_pub = nh.advertise<std_msgs::Int32MultiArray>("/detected_board_state", 1);
+    ros::Subscriber img_sub = nh.subscribe<sensor_msgs::Image>("/board_image_for_detection", 1, boost::bind(imageCallback, _1, &board_pub));
     ROS_INFO("[board_detector] Node initialized and waiting for images...");
     ros::spin();
     return 0;
