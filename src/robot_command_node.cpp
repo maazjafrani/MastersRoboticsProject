@@ -105,24 +105,24 @@ bool handleRobotCommand(connect4::SendRobotCommand::Request& req,
         image_transport::ImageTransport it(nh);
         image_transport::Subscriber sub = it.subscribe("/camera/color/image_raw", 1, imageCallback);
         while (ros::ok() && !image_saved) { ros::spinOnce(); ros::Duration(0.1).sleep(); }
-        ros::Duration(1.0).sleep();
+        ros::Duration(3.0).sleep();
         res.success = true;
         res.message = "capture_image completed";
     } else if (job.command == "move_home") {
-        ok &= move_robot(move_client, move_srv, 0.407, 0.0, 0.490, 0.0, 0.0, 0.0, 0.10, 0.0, 10.0, "Returning to initial position...", dummy);
+        ok &= move_robot(move_client, move_srv, 0.3, 0.0, 0.490, 0.0, 0.0, 0.0, 0.10, 0.0, 10.0, "Returning to initial position...", dummy);
         res.success = ok;
         res.message = ok ? "move_home completed" : "move_home failed";
     } else if (job.command == "pick_and_place") {
         // Parameters
-        double x_pick = 0.68;
-        double y_pick_base = 0.028;
+        double x_pick = 0.705;
+        double y_pick_base = -0.07;
         double y_pick = y_pick_base - ((job.chip_index ) * 0.0346);
         double z_pick_base = 0.072;
         double z_pick = z_pick_base + ((job.chip_index ) * 0.005);
-        double x_place_base = 0.482;
-        double y_place = 0.26;
+        double x_place_base = 0.51; // first column
+        double y_place = 0.385;
         double x_place = x_place_base - (job.column_index * 0.035);
-        double z_place = 0.37;
+        double z_place = 0.34;
         ok &= move_robot(move_client, move_srv, x_pick, y_pick, z_pick, 1.5708, 0.0, 0.0, 0.10, 0.0, 10.0, "Moving above selected chip...", dummy);
         ros::Duration(1.0).sleep();
         ok &= gripper_action(gripper_client, gripper_srv, "clamp", 0.0, 0.001, 0.0, "Clamping the block...", dummy);

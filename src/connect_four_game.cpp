@@ -2,6 +2,7 @@
 #include <iostream>
 #include <limits>
 #include <tuple>
+#include <ros/ros.h>
 
 ConnectFourGame::ConnectFourGame(int rows, int cols)
     : rows_(rows), cols_(cols), max_search_depth_(5), board_(rows, std::vector<Piece>(cols, Piece::EMPTY)) {}
@@ -25,9 +26,11 @@ int ConnectFourGame::insertPiece(int col, Piece piece) {
     for (int row = rows_ - 1; row >= 0; --row) {
         if (board_[row][col] == Piece::EMPTY) {
             board_[row][col] = piece;
+            ROS_INFO("[ConnectFourGame] Inserted piece %d at row %d, column %d", static_cast<int>(piece), row, col);
             return row;
         }
     }
+    
     return -1; // column full
 }
 

@@ -200,7 +200,8 @@ int main(int argc, char** argv) {
     nh.param("blockers_per_player", blockers_per_player, 2);
     nh.param("robot_is_player1", robot_is_player1, true);
     robot_player = robot_is_player1 ? "player1" : "player2";
-    current_turn = Turn::Player2; // Player1 always starts
+    //ffffffffffffffffffffffffffffffffffffffffffffff
+    current_turn = Turn::Player1; // Player1 always starts
     robot_blockers_used = 0;
     game_status = "playing";
     winner = Winner::None;
@@ -216,8 +217,8 @@ int main(int argc, char** argv) {
     ros::Publisher robot_turn_pub = nh.advertise<std_msgs::Empty>("/robot_turn", 1);
     ros::Publisher opponent_turn_pub = nh.advertise<std_msgs::Empty>("/opponent_turn", 1);
     ros::ServiceClient robot_cmd_client = nh.serviceClient<connect4::SendRobotCommand>("send_robot_command");
-
-    Turn last_turn = Turn::Player1; // Start with Player2 to ensure first turn is published correctly
+    //fffffffffffffffffffffffffffffffffffffffff
+    Turn last_turn = Turn::Player2; // Start with Player2 to ensure first turn is published correctly
     ros::Rate rate(10);
 
     while (ros::ok()) {

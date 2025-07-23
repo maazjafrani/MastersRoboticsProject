@@ -38,7 +38,8 @@ void setBoardFromArray(const std::vector<int32_t>& arr) {
     }
     for (int i = 0; i < ROWS; ++i)
         for (int j = 0; j < COLS; ++j)
-            board[i][j] = arr[i * COLS + j];
+            //board[i][j] = arr[i * COLS + j];
+            board[i][j] = arr[i * COLS + (COLS - 1 - j)];
     ROS_INFO("Board updated from game_state");
 }
 
@@ -105,7 +106,7 @@ int main(int argc, char** argv) {
             ROS_INFO("Robot's turn to move. Evaluating move...");
             bool hasBlocker = robot_blockers_used < blockers_per_player;
             auto [bestCol, blockerCol, useBlocker] = game.evaluateBestMoveWithBlocker(hasBlocker, robot_piece);
-
+            ROS_INFO("Best column: %d, Blocker column: %d, Use blocker: %s", bestCol, blockerCol, useBlocker ? "yes" : "no");
             if (useBlocker && blockerCol != -1) {
                 std_msgs::Empty blocker_msg;
                 blocker_used_pub.publish(blocker_msg);
@@ -115,7 +116,7 @@ int main(int argc, char** argv) {
                 srv.request.command = "pick_and_place 0 " + std::to_string(blockerCol);
                 if (robot_cmd_client.call(srv) && srv.response.success) {
                     int row = game.insertPiece(blockerCol, Piece::BLOCKER);
-                    board[row][blockerCol] = 3;
+                    board[row][(6 - blockerCol)] = 3;
                     robot_blockers_used++;
                     ROS_INFO("Blocker placed in column %d", blockerCol);
                 } else {
@@ -132,7 +133,7 @@ int main(int argc, char** argv) {
                     srv.request.command = "pick_and_place " + std::to_string(blockers_left) + " " + std::to_string(bestCol);
                     if (robot_cmd_client.call(srv) && srv.response.success) {
                         int val = (robot_piece == Piece::RED) ? 1 : 2;
-                        board[row][bestCol] = val;
+                        board[row][(6 - bestCol)] = val;
                         printBoardConsole();
                         std_msgs::Int32MultiArray board_msg;
                         board_msg.data = flattenBoard(board);

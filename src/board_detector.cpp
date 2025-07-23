@@ -223,9 +223,9 @@ void processBoardImage(const cv::Mat& img, ros::Publisher& board_pub) {
 
     const double BOARD_HEIGHT_CM = 25.5;
     const double TOP_TRIM_CM = 2.5;
-    const double BOTTOM_TRIM_CM = 4.0;
-    const double SIDE_TRIM_LEFT_CM = 2;
-    const double SIDE_TRIM_RIGHT_CM = 2.2;
+    const double BOTTOM_TRIM_CM = 6.5;
+    const double SIDE_TRIM_LEFT_CM = 2.0;
+    const double SIDE_TRIM_RIGHT_CM = 3.2;
     double pixelsPerCm = fullBoard.height / BOARD_HEIGHT_CM;
 
     int topTrimPx = static_cast<int>(pixelsPerCm * TOP_TRIM_CM);
@@ -243,7 +243,7 @@ void processBoardImage(const cv::Mat& img, ros::Publisher& board_pub) {
     double cellHeight = static_cast<double>(trimmed.height) / ROWS;
 
     for (int row = 0; row < ROWS; ++row) {
-        for (int col = COLS - 1; col >= 0; --col) {
+        for (int col = 0; col < COLS ; ++col) {
             int cx = trimmed.x + static_cast<int>((col + 0.5) * cellWidth);
             int cy = trimmed.y + static_cast<int>((row + 0.5) * cellHeight);
             int r = static_cast<int>(std::min(cellWidth, cellHeight) * 0.1);
@@ -259,7 +259,8 @@ void processBoardImage(const cv::Mat& img, ros::Publisher& board_pub) {
     std_msgs::Int32MultiArray board_msg;
     board_msg.data.resize(ROWS * COLS);
     for (int r = 0; r < ROWS; ++r)
-        for (int c = 0; c < COLS; ++c)
+        //for (int c = 0 ; c < COLS ; ++c)
+        for (int c = COLS - 1 ; c > -1 ; --c)
             board_msg.data[r * COLS + c] = static_cast<int>(state[r][c]);
 
     board_pub.publish(board_msg);
