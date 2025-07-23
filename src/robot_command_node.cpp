@@ -108,15 +108,16 @@ bool handleRobotCommand(connect4::SendRobotCommand::Request& req,
         res.success = true;
         res.message = "capture_image completed";
     } else if (job.command == "move_home") {
-        ok &= move_robot(move_client, move_srv, 0.407, 0.0, 0.490, 0.0, 0.0, 0.0, 0.10, 0.0, 10.0, "Returning to initial position...", dummy);
+        ok &= move_robot(move_client, move_srv, 0.307, 0.0, 0.490, 0.0, 0.0, 0.0, 0.10, 0.0, 10.0, "Returning to initial position...", dummy);
         res.success = ok;
         res.message = ok ? "move_home completed" : "move_home failed";
     } else if (job.command == "pick_and_place") {
         // Parameters
         double x_pick = 0.68;
         double y_pick_base = 0.028;
-        double y_pick = y_pick_base - ((job.chip_index - 1) * 0.035);
-        double z_pick = 0.072;
+        double y_pick = y_pick_base - ((job.chip_index ) * 0.0346);
+        double z_pick_base = 0.072;
+        double z_pick = z_pick_base + ((job.chip_index ) * 0.005);
         double x_place_base = 0.482;
         double y_place = 0.26;
         double x_place = x_place_base - (job.column_index * 0.035);
