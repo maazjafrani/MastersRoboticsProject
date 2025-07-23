@@ -10,13 +10,17 @@
 
 // Constants
 
-const double BASE_COLUMN_X = 0.482;
+//const double BASE_COLUMN_X = 0.482;
+const double BASE_COLUMN_X = 0.51;
 
 const double COLUMN_SPACING = 0.035;
 
-const double Y_POS = 0.26;
+//const double Y_POS = 0.26;
+const double Y_POS = 0.385;
 
 const double Z_POS = 0.330;
+//const double Z_POS = 0.34;
+
 
  
 
@@ -120,14 +124,19 @@ void columnCallback(const block_pick_place::ColumnCommand::ConstPtr& msg) {
 
     // 1. Move to pick position
 
-    if (!moveRobot(0.68, 0.028, 0.072, 1.5708, 0.0, 0.0, 0.04)){
+   // if (!moveRobot(0.68, 0.028, 0.072, 1.5708, 0.0, 0.0, 0.04)){
+     //   ROS_ERROR("Failed to move to pick position.");
+       // return;
+   // } else {
+     //   ROS_INFO("Moved to pick position successfully.");
+    //}
+
+    if (!moveRobot(0.705, -0.07, 0.072, 1.5708, 0.0, 0.0, 0.10)){
         ROS_ERROR("Failed to move to pick position.");
         return;
     } else {
         ROS_INFO("Moved to pick position successfully.");
     }
-
- 
 
     ros::Duration(1.0).sleep();
 
@@ -150,7 +159,14 @@ void columnCallback(const block_pick_place::ColumnCommand::ConstPtr& msg) {
 
     // 3. Move up
 
-    if (!moveRobot(0.68, 0.028, 0.15, 1.5708, 0.0, 0.0, 0.05)){
+    //if (!moveRobot(0.68, 0.028, 0.15, 1.5708, 0.0, 0.0, 0.05)){
+      //  ROS_ERROR("Failed to move up after clamping.");
+        //return;
+    //} else {
+      //  ROS_INFO("Moved up successfully after clamping.");  
+    //} 
+
+    if (!moveRobot(0.705, -0.07, 0.15, 1.5708, 0.0, 0.0, 0.10)){
         ROS_ERROR("Failed to move up after clamping.");
         return;
     } else {
