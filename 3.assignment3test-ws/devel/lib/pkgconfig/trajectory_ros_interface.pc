@@ -1,0 +1,8 @@
+prefix=/home/redcobras/3.assignment3test-ws/devel
+
+Name: trajectory_ros_interface
+Description: Description of trajectory_ros_interface
+Version: 0.0.0
+Cflags: -I/home/redcobras/3.assignment3test-ws/src/franka_ros_interface/trajectory_ros_interface/include
+Libs: -L${prefix}/lib -ltrajectory_ros_interface
+Requires: roscpp
