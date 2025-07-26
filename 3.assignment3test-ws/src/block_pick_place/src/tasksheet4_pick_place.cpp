@@ -36,73 +36,71 @@ int main(int argc, char** argv) {
     ros::ServiceClient move_client = nh.serviceClient<franka_ros_example::frankX_move>("/frankX_service_node/frankX_move");
     ros::ServiceClient gripper_client = nh.serviceClient<franka_ros_example::frankX_gripper>("/frankX_service_node/frankX_gripper");
 
-    // 1. Move to checkerboard pose (hardcoded example values)
+    //1. Change end effector pose and move down pointing towards the connect4 board:
     franka_ros_example::frankX_move move_srv;
     franka_ros_example::frankX_gripper gripper_srv;
 
-    // move_srv.request.x = 0.40;
-    // move_srv.request.y = -0.10;
-    // move_srv.request.z = 0.35;
-    // move_srv.request.a = 1.5708;
-    // move_srv.request.b = -1.5708;
-    // move_srv.request.c = 0.0;
-    // move_srv.request.speed = 0.05;
-    // move_srv.request.elbow = 0.0;
-    // move_srv.request.force_limit = 10.0;
-    // if (!move_client.call(move_srv)) { 
-    //     ROS_ERROR("Failed to move to safe height"); 
-    //     return 1; 
-    // }
-    // ros::Duration(1.0).sleep();
+    move_srv.request.x = 0.40;
+    move_srv.request.y = -0.10;
+    move_srv.request.z = 0.35;
+    move_srv.request.a = 1.5708;
+    move_srv.request.b = -1.5708;
+    move_srv.request.c = 0.0;
+    move_srv.request.speed = 0.05;
+    move_srv.request.elbow = 0.0;
+    move_srv.request.force_limit = 10.0;
+    if (!move_client.call(move_srv)) { 
+        ROS_ERROR("Failed to move infront of connect 4 board"); 
+        return 1; 
+    }
+    ros::Duration(1.0).sleep();
 
-    // //2. Move down to checkerboard with final orientation
-    // move_srv.request.x = 0.40;
-    // move_srv.request.y = -0.10;
-    // move_srv.request.z = 0.15;
-    // move_srv.request.speed = 0.05;
-    // move_srv.request.elbow = 0.0;
-    // move_srv.request.force_limit = 10.0;
-    // if (!move_client.call(move_srv)) { 
-    //     ROS_ERROR("Failed to move down to checkerboard pose"); 
-    //     return 1; 
-    // }
-    // ros::Duration(1.0).sleep();
+    //2. Move down to connect4 board along z so that the connect 4 board is completely visible to the camera:
+    move_srv.request.x = 0.40;
+    move_srv.request.y = -0.10;
+    move_srv.request.z = 0.15;
+    move_srv.request.speed = 0.05;
+    move_srv.request.elbow = 0.0;
+    move_srv.request.force_limit = 10.0;
+    if (!move_client.call(move_srv)) { 
+        ROS_ERROR("Failed to move down"); 
+        return 1; 
+    }
+    ros::Duration(1.0).sleep();
 
    
+    //3. Subscribe to camera and save one image
+    ROS_INFO("Waiting for camera image to save...");
+    image_transport::ImageTransport it(nh);
+    image_transport::Subscriber sub = it.subscribe("/camera/color/image_raw", 1, imageCallback);
+
+    // Wait until image is saved before continuing
+    while (ros::ok() && !image_saved) {
+        ros::spinOnce();
+        ros::Duration(0.1).sleep();
+    }
+    ros::Duration(1.0).sleep(); // Just to be sure the image is written
 
 
-    // // 3. Subscribe to camera and save one image
-    // ROS_INFO("Waiting for camera image to save...");
-    // image_transport::ImageTransport it(nh);
-    // image_transport::Subscriber sub = it.subscribe("/camera/color/image_raw", 1, imageCallback);
+    //4. Move back to initial/home pose
+    move_srv.request.x = 0.307;
+    move_srv.request.y = 0.0;
+    move_srv.request.z = 0.490;
+    move_srv.request.a = 0.0;
+    move_srv.request.b = 0.0;
+    move_srv.request.c = 0.0;
+    move_srv.request.speed = 0.10;
+    move_srv.request.elbow = 0.0;
+    move_srv.request.force_limit = 10.0;
 
-    // // Wait until image is saved before continuing
-    // while (ros::ok() && !image_saved) {
-    //     ros::spinOnce();
-    //     ros::Duration(0.1).sleep();
-    // }
-    // ros::Duration(1.0).sleep(); // Just to be sure the image is written
+    if (move_client.call(move_srv)) {
+        ROS_INFO("Returned to initial position.");
+    } else {
+        ROS_ERROR("Failed to return to initial position.");
+        return 1;
+    }
 
-
-    // //4. Move back to initial/home pose
-    // move_srv.request.x = 0.307;
-    // move_srv.request.y = 0.0;
-    // move_srv.request.z = 0.490;
-    // move_srv.request.a = 0.0;
-    // move_srv.request.b = 0.0;
-    // move_srv.request.c = 0.0;
-    // move_srv.request.speed = 0.10;
-    // move_srv.request.elbow = 0.0;
-    // move_srv.request.force_limit = 10.0;
-
-    // if (move_client.call(move_srv)) {
-    //     ROS_INFO("Returned to initial position.");
-    // } else {
-    //     ROS_ERROR("Failed to return to initial position.");
-    //     return 1;
-    // }
-
-    // ros::Duration(2.0).sleep(); 
+    ros::Duration(2.0).sleep(); 
 
     //5. Move above pieces fixed pick position
     move_srv.request.x = 0.68;  // Fixed pick X
@@ -204,9 +202,9 @@ int main(int argc, char** argv) {
     move_srv.request.force_limit = 10.0;
 
     if (move_client.call(move_srv)) {
-        ROS_INFO("Returned to initial position.");
+        ROS_INFO("Moved above the first column of connect 4 board to place the chip.");
     } else {
-        ROS_ERROR("Failed to return to initial position.");
+        ROS_ERROR("Failed to move above the connect 4 board.");
         return 1;
     }
 
