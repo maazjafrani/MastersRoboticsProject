@@ -32,13 +32,9 @@ Follow these steps to launch all required nodes for the project:
 
     ```bash
     rosrun connect4 process_opponent_move
-    ```bash
     rosrun connect4 board_detector
-    ```bash
     rosrun connect4 robot_command_node
-    ```bash
     rosrun connect4 logic_node
-    ```bash
     rosrun connect4 game_state_manager
 
 
