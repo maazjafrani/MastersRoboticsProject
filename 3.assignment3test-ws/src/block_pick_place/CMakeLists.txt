@@ -220,17 +220,11 @@ include_directories(
 
 ## Add folders to be run by python nosetests
 # catkin_add_nosetests(test)
-add_executable(block_detector src/block_detector.cpp)
-target_link_libraries(block_detector ${catkin_LIBRARIES})
+
 
 add_executable(pick_place src/pick_place.cpp)
 target_link_libraries(pick_place ${catkin_LIBRARIES})
 
-add_executable(pick_place1 src/pick_place1.cpp)
-target_link_libraries(pick_place1 ${catkin_LIBRARIES})
-
-add_executable(pick_place4 src/pick_place4.cpp)
-target_link_libraries(pick_place4 ${catkin_LIBRARIES})
 
 add_executable(click_pixel_picker src/click_pixel_picker.cpp)
 target_link_libraries(click_pixel_picker ${catkin_LIBRARIES})
