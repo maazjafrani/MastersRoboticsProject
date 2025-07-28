@@ -32,9 +32,10 @@
 
 
 ## Starting commands for task sheet 4: (Defined fixed pick and place position for chips)
-# In the node "tasksheet4_pick_place" starting node is written where fixed posiiton for chip holder and connect4 board is Defined.
-# The robot goes down and firstly takes image of the board and saves it to the folder and then moves to the pick postion (above chip holder) to pick a chip.
-# After chip has been picked, the robot moves above the place position (above connect4 board) to deposit the chip.
+
+- In the node "tasksheet4_pick_place" starting node is written where fixed posiiton for chip holder and connect4 board is Defined.
+- The robot goes down and firstly takes image of the board and saves it to the folder and then moves to the pick postion (above chip holder) to pick a chip.
+- After chip has been picked, the robot moves above the place position (above connect4 board) to deposit the chip.
 
 1. source /devel/setup.bash
 
