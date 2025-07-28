@@ -256,11 +256,26 @@ void processBoardImage(const cv::Mat& img, ros::Publisher& board_pub) {
         }
     }
 
+     //Flip the board horizontally to match the expected orientation
+     for (int r = 0; r < ROWS; ++r) {
+        for (int c = 0; c < COLS / 2; ++c) {
+            std::swap(state[r][c], state[r][COLS - 1 - c]);
+        }
+    }
+    
+    ROS_INFO("[board_detector] Board state matrix:");
+    for (int r = 0; r < ROWS; ++r) {
+        std::string row_str;
+        for (int c = 0; c < COLS; ++c) {
+            row_str += std::to_string(int(state[r][c])) + " ";
+        }
+        ROS_INFO("[board_detector] %s", row_str.c_str());
+    }
+
     std_msgs::Int32MultiArray board_msg;
     board_msg.data.resize(ROWS * COLS);
     for (int r = 0; r < ROWS; ++r)
-        //for (int c = 0 ; c < COLS ; ++c)
-        for (int c = COLS - 1 ; c > -1 ; --c)
+        for (int c = 0 ; c < COLS ; ++c)
             board_msg.data[r * COLS + c] = static_cast<int>(state[r][c]);
 
     board_pub.publish(board_msg);

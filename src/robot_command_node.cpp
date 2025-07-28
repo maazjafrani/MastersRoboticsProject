@@ -120,7 +120,7 @@ bool handleRobotCommand(connect4::SendRobotCommand::Request& req,
         double z_pick_base = 0.072;
         double z_pick = z_pick_base + ((job.chip_index ) * 0.005);
         double x_place_base = 0.51; // first column
-        double y_place = 0.385;
+        double y_place = 0.335;
         double x_place = x_place_base - (job.column_index * 0.035);
         double z_place = 0.34;
         ok &= move_robot(move_client, move_srv, x_pick, y_pick, z_pick, 1.5708, 0.0, 0.0, 0.10, 0.0, 10.0, "Moving above selected chip...", dummy);

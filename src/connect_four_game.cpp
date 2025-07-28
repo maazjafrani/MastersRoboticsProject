@@ -26,7 +26,7 @@ int ConnectFourGame::insertPiece(int col, Piece piece) {
     for (int row = rows_ - 1; row >= 0; --row) {
         if (board_[row][col] == Piece::EMPTY) {
             board_[row][col] = piece;
-            ROS_INFO("[ConnectFourGame] Inserted piece %d at row %d, column %d", static_cast<int>(piece), row, col);
+            //ROS_INFO("[ConnectFourGame] Inserted piece %d at row %d, column %d", static_cast<int>(piece), row, col);
             return row;
         }
     }
@@ -52,6 +52,14 @@ std::vector<int> ConnectFourGame::getValidColumns() const {
 
 void ConnectFourGame::setBoard(const std::vector<std::vector<Piece>>& new_board) {
     board_ = new_board;
+    ROS_INFO("[ConnectFourGame] Board updated from external source.");
+    for (const auto& row : board_) {
+        std::string line;
+        for (const auto& cell : row) {
+            line += std::to_string(static_cast<int>(cell)) + " ";
+        }
+        ROS_INFO("[ConnectFourGame] %s", line.c_str());
+    } 
 }
 
 Piece ConnectFourGame::getOpponentPiece(Piece piece) const {
