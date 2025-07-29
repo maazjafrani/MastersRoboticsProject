@@ -11,8 +11,8 @@ import time
 
 # Initialize pyttsx3 engine once
 engine = pyttsx3.init()
-engine.setProperty('rate', 150)   # Optional: set speaking speed
-engine.setProperty('volume', 1.0) # Optional: set volume
+engine.setProperty('rate', 150)   #set speaking speed
+engine.setProperty('volume', 1.0) #set volume
 
 def parse_column(text):
     words = text.lower().split()
